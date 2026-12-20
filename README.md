@@ -1,12 +1,12 @@
 # Zora Studio
 
-![Zora Studio – your offline darkroom for Windows](https://github.com/Noxii01/Zora-Studio/releases/tag/1.0.0)
+[Zora Studio – your offline darkroom for Windows](https://github.com/Noxii01/Zora-Studio/releases/tag/1.0.0)
 
 **Zora Studio** is a free, fully offline photo editor and colour-grading studio for Windows 10/11 (x64). It pairs a dark, Lightroom-style desktop workspace with a fast local editing pipeline: every adjustment is previewed live, computed on your GPU through a fragment shader, with a pure-Dart CPU pipeline for full-resolution export.
 
 **No account. No cloud. No ads. No tracking. No subscription.** Every photo and every setting stays on your PC — export up to 4K is unlocked, free forever.
 
-
+![Zora](https://github.com/Noxii01/Zora-Studio/blob/245994525dd02dbed91947d1c4c7f5b7e53b7d18/social-preview.png)
 
 ## Editing tools
 
