@@ -8,8 +8,9 @@
 
 ![Zora](https://github.com/Noxii01/Zora-Studio/blob/main/social-preview.png)
 
-## What's new in 1.1.1
+## What's new in 1.1.2
 
+- **Čeština (Czech)** — a third interface language in **Settings → Language** and on the start screen; the choice is remembered
 - **Local masks** — Linear, Radial and Brush gradients with Feather, Opacity, Invert and local light/colour sliders
 - **Camera RAW import** — CR2, CR3, NEF, ARW, DNG, RAF and more, with camera/EXIF info and a RAW badge
 - **Instant startup updates** — launch check shows *What's new* with **Install now** or **Later**
@@ -59,15 +60,15 @@
 
 Ready-made builds are in the **[latest release](https://github.com/Noxii01/Zora-Studio/releases/latest)**:
 
-- `Zora-Studio-Setup-1.1.1.exe` — Windows 10/11 (x64) installer, in English, no admin rights required. Creates desktop and Start menu shortcuts and can update in place without losing your data.
-- `Zora-Studio-1.1.1.exe` — portable version, no installation needed (just double-click).
-- `latest.yml` and `Zora-Studio-Setup-1.1.1.exe.blockmap` — automatic-update metadata (keep them on the release).
+- `Zora-Studio-Setup-1.1.2.exe` — Windows 10/11 (x64) installer, in English, no admin rights required. Creates desktop and Start menu shortcuts and can update in place without losing your data.
+- `Zora-Studio-1.1.2.exe` — portable version, no installation needed (just double-click).
+- `latest.yml` and `Zora-Studio-Setup-1.1.2.exe.blockmap` — automatic-update metadata (keep them on the release).
 
 The installer is not code-signed yet, so Windows SmartScreen may show a warning on first launch ("More info → Run anyway").
 
 ## Languages
 
-- **English by default**; **Slovak** is available in Settings → Language, and the choice is remembered
+- **English by default**; **Slovak** and **Czech** are available in Settings → Language and on the start screen, and the choice is remembered
 
 ## Shortcuts
 
