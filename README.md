@@ -1,12 +1,20 @@
 # Zora Studio
 
-[Zora Studio – your offline darkroom for Windows](https://github.com/Noxii01/Zora-Studio/releases/tag/1.0.0)
+[Zora Studio - your offline darkroom for Windows](https://github.com/Noxii01/Zora-Studio/releases/latest)
 
-**Zora Studio** is a free, fully offline photo editor and colour-grading studio for Windows 10/11 (x64). It pairs a dark, Lightroom-style desktop workspace with a fast local editing pipeline: every adjustment is previewed live, computed on your GPU through a fragment shader, with a pure-Dart CPU pipeline for full-resolution export.
+**Zora Studio** is a free, fully offline photo editor and colour-grading studio for Windows 10/11 (x64). It pairs a dark, Lightroom-style desktop workspace with a fast local editing pipeline: every adjustment is previewed live, computed on your GPU through a fragment shader, with a pure-Dart CPU pipeline for full-resolution export — and local masks and camera RAW files are built in.
 
 **No account. No cloud. No ads. No tracking. No subscription.** Every photo and every setting stays on your PC — export up to 4K is unlocked, free forever.
 
-![Zora](https://github.com/Noxii01/Zora-Studio/blob/245994525dd02dbed91947d1c4c7f5b7e53b7d18/social-preview.png)
+![Zora](https://github.com/Noxii01/Zora-Studio/blob/main/social-preview.png)
+
+## What's new in 1.1.1
+
+- **Local masks** — Linear, Radial and Brush gradients with Feather, Opacity, Invert and local light/colour sliders
+- **Camera RAW import** — CR2, CR3, NEF, ARW, DNG, RAF and more, with camera/EXIF info and a RAW badge
+- **Instant startup updates** — launch check shows *What's new* with **Install now** or **Later**
+- **Faster mask previews** — cached decoded source, direct RGBA frames, smoother sliders, safer memory
+- **Friendly update errors** — short clear messages, never raw network details
 
 ## Editing tools
 
@@ -16,6 +24,8 @@
 - **Color Mixer** — 8-channel HSL mixer
 - **Color Grading** — four zones (Shadows, Midtones, Highlights, Global) with HSV colour wheels and sliders
 - **Effects** — vignette styles, grain, texture, clarity, dehaze
+- **Masking** — Linear, Radial and Brush masks (up to 16 per photo) with Feather, Opacity, Invert plus local Exposure/Contrast/Highlights/Shadows/Temp/Tint/Saturation/Vibrance/Clarity/Dehaze. Masks are saved in drafts and presets.
+- **RAW import** — CR2, CR3, NEF, ARW, DNG, RAF, ORF, RW2, PEF and more, developed from the camera's embedded JPEG preview with an EXIF chip on the photo and a RAW badge in the catalogue. A RAW file without an embedded preview is skipped with a clear message.
 - **Exact values** — every slider has a typeable numeric field next to it, so you can enter exact values instead of dragging
 - **Live histogram** and hold `\` for an instant before/after comparison
 
@@ -23,6 +33,7 @@
 
 - **49 built-in presets** grouped by look (Golden Hour, Blue Hour, and more)
 - **My Presets** — save your own looks, they survive restarts, and can be deleted with confirmation
+- Presets never wipe a photo's local masks
 
 ## Projects, drafts and safety
 
@@ -36,18 +47,27 @@
 - **Full-resolution JPEG or PNG export** through the native *Save As* dialog, up to 4K
 - Export is unlocked and free — no watermarks, no limits, no paywall
 
-## Languages
+## Automatic updates
 
-- **English by default**; **Slovak** is available in Settings → Language, and the choice is remembered
+- On launch Zora Studio checks GitHub Releases right away. If a newer version exists it shows a **What's new** card with the release notes and two choices: **Install now** or **Later** (the download continues quietly in the background either way)
+- A subtle **New update available** banner shows download progress; once downloaded, **Restart & install** finishes the update, or it installs when you quit
+- **Settings → Check for updates** shows the installed version, release notes and **Install now** / **Restart & install**
+- Update errors are short and friendly (offline, not published yet, download interrupted) — raw network errors, headers or stack traces are never shown, and a failed automatic check at launch stays silent
+- The portable build does not self-update and says so; the Windows installer updates an existing installation in place without touching your presets, drafts or My Photos
 
 ## Installation
 
-Ready-made builds are in the **Releases** section:
+Ready-made builds are in the **[latest release](https://github.com/Noxii01/Zora-Studio/releases/latest)**:
 
-- `Zora-Studio-Setup-1.0.0.exe` — Windows 10/11 (x64) installer, in English, no admin rights required. Creates desktop and Start menu shortcuts and can update in place without losing your data.
-- `Zora-Studio-1.0.0.exe` — portable version, no installation needed (just double-click).
+- `Zora-Studio-Setup-1.1.1.exe` — Windows 10/11 (x64) installer, in English, no admin rights required. Creates desktop and Start menu shortcuts and can update in place without losing your data.
+- `Zora-Studio-1.1.1.exe` — portable version, no installation needed (just double-click).
+- `latest.yml` and `Zora-Studio-Setup-1.1.1.exe.blockmap` — automatic-update metadata (keep them on the release).
 
 The installer is not code-signed yet, so Windows SmartScreen may show a warning on first launch ("More info → Run anyway").
+
+## Languages
+
+- **English by default**; **Slovak** is available in Settings → Language, and the choice is remembered
 
 ## Shortcuts
 
@@ -63,45 +83,4 @@ The installer is not code-signed yet, so Windows SmartScreen may show a warning 
 
 Under the hood, Zora Studio is a Flutter UI compiled to a local bundle, wrapped in Electron for the desktop window, close handling and native export. Electron serves the bundle from a local HTTP server at `127.0.0.1:47831` (a fixed port, so `localStorage` remembers presets, drafts and settings across launches). The window close is handled through a secure preload bridge, and export is routed to the native *Save As* dialog.
 
-Preview adjustments for the tone curve and Color Mixer run on the GPU (`shaders/pc_mixer.frag`); full-resolution export uses the pure-Dart `tone_processor.dart` pipeline. There are no network calls, no analytics SDKs, and all fonts and sample photos are bundled.
-
-## Build from source
-
-Requirements: Flutter SDK (stable, Dart 3.14+) and Node.js. From the repository root:
-
-```powershell
-flutter pub get
-flutter build web -t lib/pc_main.dart --no-web-resources-cdn --no-wasm-dry-run --output build\pc_web
-robocopy build\pc_web pc\pc_web /MIR
-cd pc
-npm.cmd install
-npm.cmd run dist
-
-The output lands in pc/dist/:
-
-- Zora-Studio-Setup-1.0.0.exe — installer (NSIS),
-- Zora-Studio-1.0.0.exe — portable version.
-
-For development, run cd pc; npm.cmd start (Electron loads pc/pc_web), or run node dev-server.js 8090 in pc/ and open http://127.0.0.1:8090.
-
-Analysis and tests:
-
-lib/
-  pc_main.dart          # Zora Studio entry point
-  core/
-    editing/            # tone model, 49 presets, tone_processor (export pipeline)
-    services/           # photo library, picking, export, sample photos
-    storage/            # local storage (SharedPreferences)
-  features/pc/          # desktop UI: start screen, workspace, panels, dialogs…
-shaders/
-  pc_mixer.frag         # GPU fragment shader for preview (tone curve + HSL mixer)
-assets/                 # Roboto fonts + sample photos
-web/                    # Flutter web bootstrap (Electron loads the compiled bundle)
-pc/
-  main.js               # Electron main: offline server on port 47831, window close, Save As
-  preload.js            # secure bridge between Electron and the Flutter workspace
-  package.json          # electron-builder config (NSIS + portable)
-  build/                # app icon and installer artwork
-  dev-server.js         # local server for development
-docs/                   # social preview banner and workspace screenshot
-test/                   # tone pipeline, workspace, presets, drafts, window close
+Preview adjustments for the tone curve and Color Mixer run on the GPU (`shaders/pc_mixer.frag`); full-resolution export uses the pure-Dart `tone_processor.dart` pipeline, which applies local masks after the global look and before vignette and grain. A photo with active masks switches to the complete CPU preview pipeline so the preview always matches the export. That CPU preview path uses a cached decoded, downscaled source (560 px while dragging, 960 px once settled), produces frames directly as RGBA pixels without a JPEG round-trip, disposes previous frames after repaint, coalesces rapid slider moves and refreshes the histogram as soon as a new frame is shown. Camera RAW files are decoded without native libraries: `raw_decoder.dart` scans the container for the largest structurally valid embedded JPEG preview and reads the EXIF shooting data from it. Auto-updates use `electron-updater` with the GitHub provider; no analytics SDKs are bundled, and all fonts and sample photos are local.
