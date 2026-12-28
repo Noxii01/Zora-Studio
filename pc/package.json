@@ -1,0 +1,100 @@
+{
+  "name": "zora-studio",
+  "productName": "Zora Studio",
+  "version": "1.1.3",
+  "description": "Zora Studio - offline professional photo develop app for photographers",
+  "main": "main.js",
+  "author": "Zora",
+  "license": "Apache-2.0",
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --win nsis portable --x64 --publish never"
+  },
+  "build": {
+    "appId": "com.zora.studio",
+    "productName": "Zora Studio",
+    "copyright": "Zora - 100% free forever",
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "files": [
+      "main.js",
+      "preload.js",
+      "package.json",
+      "pc_web/**/*"
+    ],
+    "extraResources": [
+      {
+        "from": "../LICENSE",
+        "to": "LICENSE"
+      },
+      {
+        "from": "../NOTICE",
+        "to": "NOTICE"
+      },
+      {
+        "from": "../TRADEMARK.md",
+        "to": "TRADEMARK.md"
+      }
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.ico",
+      "artifactName": "Zora-Studio-${version}-portable.${ext}"
+    },
+    "nsis": {
+      "artifactName": "Zora-Studio-Setup-${version}.${ext}",
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Zora Studio",
+      "uninstallDisplayName": "Zora Studio",
+      "deleteAppDataOnUninstall": false,
+      "installerIcon": "build/icon.ico",
+      "uninstallerIcon": "build/icon.ico",
+      "installerHeader": "build/installerHeader.bmp",
+      "installerSidebar": "build/installerSidebar.bmp",
+      "uninstallerSidebar": "build/uninstallerSidebar.bmp",
+      "installerLanguages": [
+        "en_US"
+      ],
+      "runAfterFinish": true
+    },
+    "portable": {
+      "artifactName": "Zora-Studio-${version}.exe",
+      "unpackDirName": "ZoraStudio"
+    },
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "Noxii01",
+        "repo": "Zora-Studio"
+      }
+    ],
+    "compression": "normal"
+  },
+  "devDependencies": {
+    "electron": "^45.8.1",
+    "electron-builder": "^26.18.0"
+  },
+  "dependencies": {
+    "electron-updater": "^6.8.11"
+  }
+}

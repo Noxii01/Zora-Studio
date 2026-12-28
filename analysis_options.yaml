@@ -1,0 +1,20 @@
+# Analysis configuration for Fotografia.
+include: package:flutter_lints/flutter.yaml
+
+analyzer:
+  exclude:
+    - build/**
+    - android/**
+    - ios/**
+    - web/**
+    - scripts/**
+  errors:
+    # Flutter 3.50 deprecates package:flutter/material.dart in favour of the
+    # separate material_ui package; the app intentionally stays on the SDK.
+    deprecated_member_use: ignore
+
+linter:
+  rules:
+    non_constant_identifier_names: false
+    use_null_aware_elements: false
+    avoid_print: false

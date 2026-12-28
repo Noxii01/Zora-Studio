@@ -1,0 +1,143 @@
+import 'dart:typed_data';
+
+import 'package:image_picker/image_picker.dart';
+
+import 'photo_data.dart';
+import 'photo_library.dart';
+import 'picked_file_ref.dart';
+import 'raw_decoder.dart';
+import 'raw_file_picker_io.dart' if (dart.library.js_interop) 'raw_file_picker_web.dart' as raw_pick;
+
+/// Photos picked for the desktop workspace / "New project" dialog, plus the
+/// names of any camera RAW files that carried no embedded preview.
+class PickedPhotos {
+  final List<PhotoData> photos;
+  final List<String> failedRaw;
+  const PickedPhotos({this.photos = const [], this.failedRaw = const []});
+}
+
+/// Pick one photo from the device gallery / camera roll (works on Web too).
+/// Every imported photo is automatically saved to the in-app library so it
+/// can be reused in any other tool without uploading it again.
+Future<PhotoData?> pickSinglePhoto({bool camera = false, bool saveToLibrary = true}) async {
+  try {
+    final picker = ImagePicker();
+    final x = await picker.pickImage(
+      source: camera ? ImageSource.camera : ImageSource.gallery,
+      maxWidth: 3200,
+      imageQuality: 92,
+    );
+    if (x == null) return null;
+    var bytes = await x.readAsBytes();
+    if (bytes.isEmpty) return null;
+    final name = x.name.isEmpty ? 'Photo.jpg' : x.name;
+    RawInfo? raw;
+    if (isRawFileName(name)) {
+      try {
+        final preview = extractRawPreview(bytes, name: name);
+        bytes = preview.jpeg;
+        raw = preview.info;
+      } catch (_) {
+        return null;
+      }
+    }
+    if (saveToLibrary) {
+      try {
+        await PhotoLibrary.instance.addBytes(bytes, name: name, kind: 'import', raw: raw);
+      } catch (_) {}
+    }
+    return PhotoData(bytes: bytes, name: name, raw: raw);
+  } catch (_) {
+    return null;
+  }
+}
+
+/// Pick full-resolution originals (no downscaling or recompression) for the
+/// desktop workspace. JPEG/PNG/WebP load directly; camera RAW files (CR2, CR3,
+/// NEF, ARW, DNG, RAF, ORF, RW2, PEF, …) are opened from their embedded
+/// full-size camera preview. Each file is filed in My Photos automatically.
+Future<List<PhotoData>> pickOriginalPhotos({int limit = 30}) async {
+  final picked = await pickOriginalPhotosDetailed(limit: limit);
+  return picked.photos;
+}
+
+/// Same as [pickOriginalPhotos] but also reports RAW files that could not be
+/// opened (no embedded preview), so the UI can tell the user which ones.
+Future<PickedPhotos> pickOriginalPhotosDetailed({int limit = 30}) async {
+  List<PickedFileRef>? refs;
+  try {
+    refs = await raw_pick.pickPhotoFiles(limit: limit);
+  } catch (_) {
+    refs = null;
+  }
+  if (refs != null) {
+    return _ingestFiles(refs, limit: limit);
+  }
+  // Native mobile fallback (and platforms without a custom file input).
+  try {
+    final files = await ImagePicker().pickMultiImage();
+    final wrapped = <PickedFileRef>[
+      for (final f in files.take(limit))
+        PickedFileRef(
+          name: f.name.isEmpty ? 'Photo.jpg' : f.name,
+          readBytes: f.readAsBytes,
+        ),
+    ];
+    return await _ingestFiles(wrapped, limit: limit);
+  } catch (_) {
+    return const PickedPhotos();
+  }
+}
+
+Future<PickedPhotos> _ingestFiles(List<PickedFileRef> refs, {required int limit}) async {
+  final photos = <PhotoData>[];
+  final failedRaw = <String>[];
+  for (final ref in refs.take(limit)) {
+    Uint8List bytes;
+    try {
+      bytes = await ref.readBytes();
+    } catch (_) {
+      continue;
+    }
+    if (bytes.isEmpty) continue;
+    final name = ref.name.isEmpty ? 'Photo.jpg' : ref.name;
+    var outBytes = bytes;
+    RawInfo? raw;
+    if (isRawFileName(name)) {
+      try {
+        final preview = extractRawPreview(bytes, name: name);
+        outBytes = preview.jpeg;
+        raw = preview.info;
+      } catch (_) {
+        failedRaw.add(name);
+        continue;
+      }
+    }
+    try {
+      await PhotoLibrary.instance.addBytes(outBytes, name: name, kind: 'import', raw: raw);
+    } catch (_) {}
+    photos.add(PhotoData(bytes: outBytes, name: name, raw: raw));
+  }
+  return PickedPhotos(photos: photos, failedRaw: failedRaw);
+}
+
+/// Pick multiple photos (up to [limit]); each one is saved to the library.
+Future<List<PhotoData>> pickMultiplePhotos({int limit = 20}) async {
+  try {
+    final picker = ImagePicker();
+    final files = await picker.pickMultiImage(maxWidth: 2400, imageQuality: 90);
+    final out = <PhotoData>[];
+    for (final f in files.take(limit)) {
+      final bytes = await f.readAsBytes();
+      if (bytes.isEmpty) continue;
+      final name = f.name.isEmpty ? 'Photo.jpg' : f.name;
+      try {
+        await PhotoLibrary.instance.addBytes(bytes, name: name, kind: 'import');
+      } catch (_) {}
+      out.add(PhotoData(bytes: bytes, name: name));
+    }
+    return out;
+  } catch (_) {
+    return const [];
+  }
+}
