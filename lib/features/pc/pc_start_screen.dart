@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -55,7 +56,11 @@ class PcStartScreen extends StatefulWidget {
 }
 
 class _PcStartScreenState extends State<PcStartScreen> {
+  static const double _draftCardWidth = 286;
+  static const double _draftGap = 12;
+
   List<PcProjectDraft> _drafts = const [];
+  final ScrollController _draftsScroll = ScrollController();
   String? _toast;
   Timer? _toastTimer;
 
@@ -64,13 +69,45 @@ class _PcStartScreenState extends State<PcStartScreen> {
     super.initState();
     _drafts = PcProjectStore.load();
     PhotoLibrary.instance.addListener(_onLibrary);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) setState(() {});
+    });
   }
 
   @override
   void dispose() {
     _toastTimer?.cancel();
+    _draftsScroll.dispose();
     PhotoLibrary.instance.removeListener(_onLibrary);
     super.dispose();
+  }
+
+  /// Vertical mouse wheel over the horizontal draft strip scrolls the strip.
+  /// Horizontal trackpad / Shift+wheel gestures are left to Flutter's native
+  /// horizontal scrolling.
+  void _onDraftsPointerSignal(PointerSignalEvent event) {
+    if (event is! PointerScrollEvent) return;
+    final dy = event.scrollDelta.dy;
+    if (dy == 0 || event.scrollDelta.dx != 0) return;
+    GestureBinding.instance.pointerSignalResolver.register(event, (_) {
+      if (!_draftsScroll.hasClients) return;
+      final pos = _draftsScroll.position;
+      final target = (pos.pixels + dy).clamp(pos.minScrollExtent, pos.maxScrollExtent).toDouble();
+      if ((target - pos.pixels).abs() > 0.01) _draftsScroll.jumpTo(target);
+    });
+  }
+
+  void _scrollDrafts(double direction) {
+    if (!_draftsScroll.hasClients) return;
+    final pos = _draftsScroll.position;
+    final target = (pos.pixels + direction * (_draftCardWidth + _draftGap))
+        .clamp(pos.minScrollExtent, pos.maxScrollExtent)
+        .toDouble();
+    _draftsScroll.animateTo(
+      target,
+      duration: const Duration(milliseconds: 180),
+      curve: Curves.easeOutCubic,
+    );
   }
 
   void _onLibrary() {
@@ -433,42 +470,108 @@ class _PcStartScreenState extends State<PcStartScreen> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           if (_drafts.isNotEmpty) ...[
-            Row(
-              children: [
-                Text(
-                  pcT('Unfinished projects'),
-                  style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700, letterSpacing: -0.1),
-                ),
-                const SizedBox(width: 8),
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                  decoration: BoxDecoration(
-                    color: PcColors.accent.withValues(alpha: 0.14),
-                    borderRadius: BorderRadius.circular(8),
-                    border: Border.all(color: PcColors.accent.withValues(alpha: 0.4)),
-                  ),
-                  child: Text(
-                    '${_drafts.length}',
-                    style: const TextStyle(fontSize: 9.6, fontWeight: FontWeight.w800, color: PcColors.accentHi),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 3),
-            Text(
-              pcT('Continue where you left off, or delete a project you no longer need'),
-              style: const TextStyle(fontSize: 11, color: PcColors.muted),
-            ),
-            const SizedBox(height: 12),
-            SizedBox(
-              height: 142,
-              child: ListView.separated(
-                scrollDirection: Axis.horizontal,
-                padding: const EdgeInsets.only(bottom: 4, right: 4),
-                itemCount: _drafts.length,
-                separatorBuilder: (_, _) => const SizedBox(width: 12),
-                itemBuilder: (context, i) => _draftCard(_drafts[i], catalog),
-              ),
+            LayoutBuilder(
+              builder: (context, box) {
+                final contentWidth = _drafts.length * _draftCardWidth + (_drafts.length - 1) * _draftGap;
+                final overflow = contentWidth > box.maxWidth;
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Text(
+                          pcT('Unfinished projects'),
+                          style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700, letterSpacing: -0.1),
+                        ),
+                        const SizedBox(width: 8),
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                          decoration: BoxDecoration(
+                            color: PcColors.accent.withValues(alpha: 0.14),
+                            borderRadius: BorderRadius.circular(8),
+                            border: Border.all(color: PcColors.accent.withValues(alpha: 0.4)),
+                          ),
+                          child: Text(
+                            '${_drafts.length}',
+                            style: const TextStyle(fontSize: 9.6, fontWeight: FontWeight.w800, color: PcColors.accentHi),
+                          ),
+                        ),
+                        const Spacer(),
+                        if (overflow)
+                          AnimatedBuilder(
+                            animation: _draftsScroll,
+                            builder: (context, _) {
+                              final has = _draftsScroll.hasClients;
+                              final canLeft = has &&
+                                  _draftsScroll.position.pixels > _draftsScroll.position.minScrollExtent + 0.5;
+                              final canRight = has
+                                  ? _draftsScroll.position.pixels < _draftsScroll.position.maxScrollExtent - 0.5
+                                  : true;
+                              return Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  _DraftScrollButton(
+                                    icon: Icons.chevron_left_rounded,
+                                    tooltip: pcT('Scroll drafts left'),
+                                    enabled: canLeft,
+                                    onTap: () => _scrollDrafts(-1),
+                                  ),
+                                  const SizedBox(width: 6),
+                                  _DraftScrollButton(
+                                    icon: Icons.chevron_right_rounded,
+                                    tooltip: pcT('Scroll drafts right'),
+                                    enabled: canRight,
+                                    onTap: () => _scrollDrafts(1),
+                                  ),
+                                ],
+                              );
+                            },
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      pcT('Continue where you left off, or delete a project you no longer need'),
+                      style: const TextStyle(fontSize: 11, color: PcColors.muted),
+                    ),
+                    const SizedBox(height: 12),
+                    SizedBox(
+                      height: 152,
+                      child: Scrollbar(
+                        controller: _draftsScroll,
+                        thumbVisibility: overflow,
+                        trackVisibility: overflow,
+                        interactive: true,
+                        thickness: 6,
+                        radius: const Radius.circular(3),
+                        child: Listener(
+                          onPointerSignal: _onDraftsPointerSignal,
+                          child: ScrollConfiguration(
+                            behavior: ScrollConfiguration.of(context).copyWith(
+                              dragDevices: {
+                                PointerDeviceKind.touch,
+                                PointerDeviceKind.mouse,
+                                PointerDeviceKind.trackpad,
+                                PointerDeviceKind.stylus,
+                                PointerDeviceKind.invertedStylus,
+                              },
+                            ),
+                            child: ListView.separated(
+                              key: const Key('pc-drafts-list'),
+                              controller: _draftsScroll,
+                              scrollDirection: Axis.horizontal,
+                              padding: const EdgeInsets.only(bottom: 12, right: 4),
+                              itemCount: _drafts.length,
+                              separatorBuilder: (_, _) => const SizedBox(width: _draftGap),
+                              itemBuilder: (context, i) => _draftCard(_drafts[i], catalog),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                );
+              },
             ),
             const SizedBox(height: 18),
           ],
@@ -557,7 +660,7 @@ class _PcStartScreenState extends State<PcStartScreen> {
     final when = _draftWhen(d.updated);
     final badgeColor = d.saved ? PcColors.accent : PcColors.blue;
     return SizedBox(
-      width: 286,
+      width: _draftCardWidth,
       child: PcHover(
         cursor: SystemMouseCursors.click,
         builder: (context, hover) => GestureDetector(
@@ -918,6 +1021,48 @@ class _PcWelcomeBackdrop extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _PcWelcomeBackdrop oldDelegate) => false;
+}
+
+class _DraftScrollButton extends StatelessWidget {
+  final IconData icon;
+  final String tooltip;
+  final bool enabled;
+  final VoidCallback onTap;
+
+  const _DraftScrollButton({
+    required this.icon,
+    required this.tooltip,
+    required this.enabled,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Tooltip(
+      message: tooltip,
+      child: PcHover(
+        cursor: enabled ? SystemMouseCursors.click : SystemMouseCursors.basic,
+        builder: (context, hover) => GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: enabled ? onTap : null,
+          child: Container(
+            width: 28,
+            height: 28,
+            decoration: BoxDecoration(
+              color: enabled && hover ? PcColors.panelAlt : PcColors.panel,
+              borderRadius: BorderRadius.circular(4),
+              border: Border.all(color: enabled && hover ? PcColors.accent : PcColors.border),
+            ),
+            child: Icon(
+              icon,
+              size: 17,
+              color: !enabled ? PcColors.faint : (hover ? PcColors.accentHi : PcColors.textDim),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 class _StartButton extends StatelessWidget {

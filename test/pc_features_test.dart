@@ -961,6 +961,77 @@ void main() {
       await settleTimers(tester);
     });
 
+    testWidgets('draft strip scrolls with the mouse wheel and arrow buttons when there are many drafts', (tester) async {
+      tester.view.physicalSize = const Size(1440, 900);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      for (var i = 1; i <= 6; i++) {
+        await PcProjectStore.upsert(PcProjectDraft(
+          id: 'p$i',
+          name: 'Draft $i',
+          updated: i,
+          activeRef: 'sample-0',
+          photos: [
+            PcProjectPhoto(
+              ref: 'sample-0',
+              name: 'Golden Hour Lake.jpg',
+              adj: const ToneAdjustments(exposure: 0.2),
+            ),
+          ],
+        ));
+      }
+      await tester.pumpWidget(MaterialApp(theme: buildPcTheme(), home: const PcShell()));
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 300)));
+      await tester.pump(const Duration(milliseconds: 200));
+
+      expect(find.text('Unfinished projects'), findsOneWidget);
+      expect(find.text('Draft 6'), findsOneWidget);
+      expect(find.text('Draft 1'), findsNothing);
+      expect(find.byTooltip('Scroll drafts left'), findsOneWidget);
+      expect(find.byTooltip('Scroll drafts right'), findsOneWidget);
+
+      final list = find.byKey(const Key('pc-drafts-list'));
+      final scrollable = tester.state<ScrollableState>(
+        find.descendant(of: list, matching: find.byType(Scrollable)),
+      );
+      expect(scrollable.position.maxScrollExtent, greaterThan(0));
+      expect(scrollable.position.pixels, 0);
+
+      // A vertical mouse wheel over the horizontal strip scrolls it sideways.
+      final center = tester.getCenter(list);
+      final pointer = TestPointer(1, PointerDeviceKind.mouse);
+      await tester.sendEventToBinding(pointer.hover(center));
+      await tester.sendEventToBinding(pointer.scroll(const Offset(0, 400)));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(scrollable.position.pixels, closeTo(400, 0.01));
+
+      // Arrow buttons advance one card at a time all the way to the end.
+      await tester.tap(find.byTooltip('Scroll drafts right'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 250));
+      expect(scrollable.position.pixels, closeTo(400 + 298, 0.5));
+      for (var i = 0; i < 6; i++) {
+        await tester.tap(find.byTooltip('Scroll drafts right'));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 250));
+      }
+      expect(scrollable.position.pixels, closeTo(scrollable.position.maxScrollExtent, 0.5));
+      expect(find.text('Draft 1'), findsOneWidget);
+
+      // And the left arrow brings the first draft back.
+      for (var i = 0; i < 8; i++) {
+        await tester.tap(find.byTooltip('Scroll drafts left'));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 250));
+      }
+      expect(scrollable.position.pixels, closeTo(0, 0.5));
+      expect(find.text('Draft 1'), findsNothing);
+      expect(tester.takeException(), isNull);
+      await settleTimers(tester);
+    });
+
     testWidgets('closing with unsaved edits asks to save / export / keep as draft', (tester) async {
       await pumpWorkspace(tester);
       expect(PcDesktopBridge.instance.onCloseRequested, isNotNull);

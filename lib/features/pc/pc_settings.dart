@@ -344,6 +344,8 @@ const Map<String, String> _sk = {
   'Continue where you left off, or delete a project you no longer need':
       'Pokračuj tam, kde si skončil, alebo zmaž projekt, ktorý už nepotrebuješ',
   'Continue': 'Pokračovať',
+  'Scroll drafts left': 'Posunúť projekty doľava',
+  'Scroll drafts right': 'Posunúť projekty doprava',
   'SAVED': 'ULOŽENÉ',
   'DRAFT': 'ROZPRACOVANÉ',
   'edited photo': 'upravená fotka',
@@ -780,6 +782,8 @@ const Map<String, String> _cs = {
   'Continue where you left off, or delete a project you no longer need':
       'Pokračuj tam, kde jsi skončil, nebo smaž projekt, který už nepotřebuješ',
   'Continue': 'Pokračovat',
+  'Scroll drafts left': 'Posunout projekty doleva',
+  'Scroll drafts right': 'Posunout projekty doprava',
   'SAVED': 'ULOŽENÉ',
   'DRAFT': 'ROZPRACOVANÉ',
   'edited photo': 'upravená fotka',

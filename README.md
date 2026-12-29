@@ -8,8 +8,8 @@
 
 | | |
 |---|---|
-| **Installer (recommended)** | [`Zora-Studio-Setup-1.1.3.exe`](https://github.com/Noxii01/Zora-Studio/releases/latest/download/Zora-Studio-Setup-1.1.3.exe) |
-| **Portable version (no install)** | [`Zora-Studio-1.1.3.exe`](https://github.com/Noxii01/Zora-Studio/releases/latest/download/Zora-Studio-1.1.3.exe) |
+| **Installer (recommended)** | [`Zora-Studio-Setup-1.1.4.exe`](https://github.com/Noxii01/Zora-Studio/releases/latest/download/Zora-Studio-Setup-1.1.4.exe) |
+| **Portable version (no install)** | [`Zora-Studio-1.1.4.exe`](https://github.com/Noxii01/Zora-Studio/releases/latest/download/Zora-Studio-1.1.4.exe) |
 | **All releases & changelogs** | [GitHub Releases](https://github.com/Noxii01/Zora-Studio/releases) |
 
 > The installer needs no admin rights, creates Desktop and Start menu shortcuts, and preserves your presets, drafts and My Photos library when updating. It is not code-signed yet, so Windows SmartScreen may show *More info → Run anyway* on first launch.
@@ -108,7 +108,7 @@ npm.cmd install
 npm.cmd run dist
 ```
 
-Output: `pc/dist/Zora-Studio-Setup-1.1.3.exe` and `pc/dist/Zora-Studio-1.1.3.exe`.
+Output: `pc/dist/Zora-Studio-Setup-1.1.4.exe` and `pc/dist/Zora-Studio-1.1.4.exe`.
 
 ---
 
