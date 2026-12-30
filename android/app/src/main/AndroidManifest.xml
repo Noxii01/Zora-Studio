@@ -1,11 +1,21 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
     <!-- Live Photo capture uses the device camera; optional so tablets without a camera can still install the app. -->
     <uses-permission android:name="android.permission.CAMERA" />
+    <!-- Saving exports to the gallery's "Zora" album on Android 10 and older.
+         tools:replace raises the limit from the camera plugin's 28 so Gal can
+         still write to the gallery on Android 10 (with legacy storage). -->
+    <uses-permission
+        android:name="android.permission.WRITE_EXTERNAL_STORAGE"
+        android:maxSdkVersion="29"
+        tools:replace="android:maxSdkVersion" />
     <uses-feature android:name="android.hardware.camera" android:required="false" />
     <application
-        android:label="Zora"
+        android:label="Zora Studio"
         android:name="${applicationName}"
-        android:icon="@mipmap/ic_launcher">
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher"
+        android:requestLegacyExternalStorage="true">
         <activity
             android:name=".MainActivity"
             android:exported="true"

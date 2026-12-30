@@ -20,6 +20,7 @@ import 'pc_batch_dialog.dart';
 import 'pc_export_dialog.dart';
 import 'pc_crop_overlay.dart';
 import 'pc_desktop_bridge.dart';
+import 'pc_layout.dart';
 import 'pc_menu.dart';
 import 'pc_mask_overlay.dart';
 import 'pc_mixer_painter.dart';
@@ -79,6 +80,11 @@ class _PcWorkspaceState extends State<PcWorkspace> {
   final Map<String, ToneAdjustments> _edits = {};
   final Map<String, PcAppliedPreset> _applied = {};
   final Map<String, Size> _dims = {};
+
+  /// In-memory clipboard for Copy / Paste adjustments: only the global look
+  /// (light, colour, curve, mixer, grading, effects, B&W) - never crop, local
+  /// masks or spot-heal dabs, so it can be pasted safely onto any photo.
+  ToneAdjustments? _copiedLook;
 
   // Undo / Redo history, one stack per photo (snapshot after every step).
   final Map<String, List<_EditSnapshot>> _history = {};
@@ -178,6 +184,9 @@ class _PcWorkspaceState extends State<PcWorkspace> {
     'effects': false,
   };
   bool _presetsOpen = true;
+  // Touch layout (Android phones): which panel is open above/beside the photo.
+  // null = all panels hidden, 'photos' | 'presets' | 'adjust'.
+  String? _mobilePanel;
   int _hslChannel = 0;
   int _curveHistMode = 0; // Tone Curve backdrop: 0 luma, 1 RGB channels
   int _gradingZone = 2; // Highlights
@@ -532,6 +541,17 @@ class _PcWorkspaceState extends State<PcWorkspace> {
           onTap: () => _selectIndex(i),
         ),
         PcMenuEntry(
+          label: 'Copy adjustments',
+          icon: Icons.copy_all_rounded,
+          onTap: () => _copyAdjustments(p),
+        ),
+        PcMenuEntry(
+          label: 'Paste adjustments',
+          icon: Icons.content_paste_rounded,
+          onTap: _copiedLook == null ? null : () => _pasteAdjustments(p),
+        ),
+        PcMenuEntry.sep,
+        PcMenuEntry(
           label: _selected.contains(p.id) ? 'Remove from batch' : 'Select for batch',
           icon: _selected.contains(p.id) ? Icons.check_box_rounded : Icons.check_box_outlined,
           onTap: () => _toggleSelect(p, index: i),
@@ -541,6 +561,32 @@ class _PcWorkspaceState extends State<PcWorkspace> {
           label: p.isSample ? 'Hide sample…' : 'Delete photo…',
           icon: p.isSample ? Icons.hide_image_outlined : Icons.delete_outline_rounded,
           onTap: () => unawaited(_deletePhoto(p)),
+        ),
+      ],
+    );
+  }
+
+  Future<void> _showStagePhotoMenu(PcPhoto p, Offset position) {
+    final i = _catalog.indexWhere((e) => e.id == p.id);
+    return showPcContextMenu(
+      context,
+      globalPosition: position,
+      entries: [
+        PcMenuEntry(
+          label: 'Copy adjustments',
+          icon: Icons.copy_all_rounded,
+          onTap: () => _copyAdjustments(p),
+        ),
+        PcMenuEntry(
+          label: 'Paste adjustments',
+          icon: Icons.content_paste_rounded,
+          onTap: _copiedLook == null ? null : () => _pasteAdjustments(p),
+        ),
+        PcMenuEntry.sep,
+        PcMenuEntry(
+          label: _selected.contains(p.id) ? 'Remove from batch' : 'Select for batch',
+          icon: _selected.contains(p.id) ? Icons.check_box_rounded : Icons.check_box_outlined,
+          onTap: i < 0 ? null : () => _toggleSelect(p, index: i),
         ),
       ],
     );
@@ -1493,6 +1539,29 @@ class _PcWorkspaceState extends State<PcWorkspace> {
     _showToast(pcT('Adjustments reset'));
   }
 
+  /// Copies the global look of [photo] (or the active photo) into the
+  /// in-memory clipboard. Crop, local masks and heal spots are left out.
+  void _copyAdjustments([PcPhoto? photo]) {
+    final p = photo ?? _current;
+    if (p == null) return;
+    final look = _adjOf(p).withoutGeometry().copyWith(masks: const [], spots: const []);
+    setState(() => _copiedLook = look);
+    _showToast(pcT('Adjustments copied'));
+  }
+
+  /// Pastes the copied global look onto [photo] (or the active photo) as one
+  /// undoable history step, keeping the target's own crop, masks and heal spots.
+  void _pasteAdjustments([PcPhoto? photo]) {
+    final copied = _copiedLook;
+    final p = photo ?? _current;
+    if (copied == null || p == null) return;
+    final prev = _adjOf(p);
+    final next = copied.withGeometryOf(prev).copyWith(masks: prev.masks, spots: prev.spots);
+    _resetGradingUi();
+    _applyAdj(p.id, next, label: 'Paste adjustments', coalesceHistory: false);
+    _showToast(pcT('Adjustments pasted'));
+  }
+
   void _setHsl(int ch, int component, double v) {
     final p = _current;
     if (p == null) return;
@@ -2372,7 +2441,7 @@ class _PcWorkspaceState extends State<PcWorkspace> {
         '|${outDims?.width.round() ?? -1}x${outDims?.height.round() ?? -1}'
         '|${p == null ? 0 : _histPos(p.id)}|${p == null ? 0 : _historyList(p.id).length}'
         '|${_b(_draftSaved)}|$_projectBadge|${_b(_showOriginal)}|${_b(_importing)}'
-        '|${_b(widget.onBackToStart != null)}';
+        '|${_b(widget.onBackToStart != null)}|${_b(_copiedLook != null)}';
     final topBar = _memoized('topBar', topSig, () => _topBar(p, adj));
     final leftPanel = _leftPanel(p, adj);
     final center = _center(p, adj);
@@ -2389,6 +2458,10 @@ class _PcWorkspaceState extends State<PcWorkspace> {
             unawaited(_saveProject()),
         const SingleActivator(LogicalKeyboardKey.keyS, control: true, shift: true): () =>
             unawaited(_promptSavePreset()),
+        const SingleActivator(LogicalKeyboardKey.keyC, control: true, shift: true): () =>
+            _copyAdjustments(),
+        const SingleActivator(LogicalKeyboardKey.keyV, control: true, shift: true): () =>
+            _pasteAdjustments(),
         const SingleActivator(LogicalKeyboardKey.keyZ, control: true): _undo,
         const SingleActivator(LogicalKeyboardKey.keyY, control: true): _redo,
         const SingleActivator(LogicalKeyboardKey.keyZ, control: true, shift: true): _redo,
@@ -2412,64 +2485,356 @@ class _PcWorkspaceState extends State<PcWorkspace> {
       },
       child: Focus(
         autofocus: true,
-        child: Scaffold(
-          backgroundColor: PcColors.bg,
-          body: Stack(
-            children: [
-              Column(
-                children: [
-                  RepaintBoundary(child: topBar),
-                  Expanded(
-                    child: Row(
-                      children: [
-                        SizedBox(width: 250, child: RepaintBoundary(child: leftPanel)),
-                        Container(width: 1, color: PcColors.border),
-                        Expanded(child: center),
-                        Container(width: 1, color: PcColors.border),
-                        SizedBox(width: 302, child: RepaintBoundary(child: rightPanel)),
-                      ],
-                    ),
-                  ),
-                  RepaintBoundary(child: statusBar),
-                ],
-              ),
-              if (_toastText != null)
-                Positioned(
-                  left: 0,
-                  right: 0,
-                  bottom: 44,
-                  child: IgnorePointer(
-                    child: Center(
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 9),
-                        decoration: BoxDecoration(
-                          color: PcColors.panelAlt,
-                          borderRadius: BorderRadius.circular(4),
-                          border: Border.all(color: PcColors.accent.withValues(alpha: 0.45)),
-                          boxShadow: [
-                            BoxShadow(color: Colors.black.withValues(alpha: 0.45), blurRadius: 18, offset: const Offset(0, 6)),
-                          ],
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            const Icon(Icons.check_circle_outline_rounded, size: 14, color: PcColors.accent),
-                            const SizedBox(width: 7),
-                            Text(
-                              _toastText!,
-                              style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: PcColors.text),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
+        child: LayoutBuilder(
+          builder: (context, box) {
+            if (PcLayout.useMobileWorkspace(box.maxWidth, box.maxHeight)) {
+              return _mobileWorkspace(context, box, p, adj, center);
+            }
+            final desktopColumn = Column(
+              children: [
+                RepaintBoundary(child: topBar),
+                Expanded(
+                  child: Row(
+                    children: [
+                      SizedBox(width: 250, child: RepaintBoundary(child: leftPanel)),
+                      Container(width: 1, color: PcColors.border),
+                      Expanded(child: center),
+                      Container(width: 1, color: PcColors.border),
+                      SizedBox(width: 302, child: RepaintBoundary(child: rightPanel)),
+                    ],
                   ),
                 ),
+                RepaintBoundary(child: statusBar),
+              ],
+            );
+            final insetBottom = PcLayout.isMobilePlatform ? MediaQuery.paddingOf(context).bottom : 0.0;
+            final desktop = Scaffold(
+              backgroundColor: PcColors.bg,
+              body: Stack(
+                children: [
+                  if (PcLayout.isMobilePlatform) SafeArea(child: desktopColumn) else desktopColumn,
+                  if (_toastText != null) _toastOverlay(bottom: 44 + insetBottom),
+                ],
+              ),
+            );
+            if (!PcLayout.isMobilePlatform) return desktop;
+            // Tablets wide enough for the three panes keep the desktop layout;
+            // system Back still returns to the start screen.
+            return PopScope(
+              canPop: false,
+              onPopInvokedWithResult: (didPop, _) {
+                if (didPop) return;
+                if (widget.onBackToStart != null) {
+                  unawaited(_goStartScreen());
+                } else {
+                  SystemNavigator.pop();
+                }
+              },
+              child: desktop,
+            );
+          },
+        ),
+      ),
+    );
+  }
+
+  Widget _toastOverlay({double bottom = 44}) {
+    return Positioned(
+      left: 0,
+      right: 0,
+      bottom: bottom,
+      child: IgnorePointer(
+        child: Center(
+          child: Container(
+            margin: const EdgeInsets.symmetric(horizontal: 12),
+            padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 9),
+            decoration: BoxDecoration(
+              color: PcColors.panelAlt,
+              borderRadius: BorderRadius.circular(4),
+              border: Border.all(color: PcColors.accent.withValues(alpha: 0.45)),
+              boxShadow: [
+                BoxShadow(color: Colors.black.withValues(alpha: 0.45), blurRadius: 18, offset: const Offset(0, 6)),
+              ],
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Icon(Icons.check_circle_outline_rounded, size: 14, color: PcColors.accent),
+                const SizedBox(width: 7),
+                Flexible(
+                  child: Text(
+                    _toastText!,
+                    style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: PcColors.text),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  // ------------------------------------------------------------ touch layout
+  // Android phone layout: the same Lightroom-style chrome and the same panel
+  // builders as the desktop workspace, arranged for touch — a compact header,
+  // the photo stage, a slide-up panel (Photos / Presets / Adjust) and a bottom
+  // tab bar. Landscape phones dock the panel to the right of the photo.
+
+  void _toggleMobilePanel(String panel) {
+    setState(() => _mobilePanel = _mobilePanel == panel ? null : panel);
+  }
+
+  Widget _mobileWorkspace(BuildContext context, BoxConstraints box, PcPhoto? p, ToneAdjustments adj, Widget center) {
+    final panel = _mobilePanel;
+    final landscapeSide = box.maxWidth > box.maxHeight && box.maxWidth >= 600;
+    var panelHeight = 0.0;
+    Widget? panelWidget;
+    if (panel != null) {
+      panelWidget = _mobilePanelContent(panel, p, adj);
+    }
+    final Widget body;
+    if (landscapeSide) {
+      body = Row(
+        children: [
+          Expanded(
+            child: Column(
+              children: [
+                _mobileTopBar(p, adj),
+                Expanded(child: center),
+                _mobileBottomTabs(),
+              ],
+            ),
+          ),
+          if (panelWidget != null) ...[
+            Container(width: 1, color: PcColors.border),
+            SizedBox(width: math.min(360, box.maxWidth * 0.44), child: panelWidget),
+          ],
+        ],
+      );
+    } else {
+      // Leave the photo stage at least ~96px on very short screens; the panel
+      // scrolls, so giving it less than 250px there is safe.
+      final maxPanel = box.maxHeight - 48 - 54 - 96;
+      panelHeight = (box.maxHeight * 0.46).clamp(250.0, 480.0).clamp(120.0, math.max(120.0, maxPanel));
+      body = Column(
+        children: [
+          _mobileTopBar(p, adj),
+          Expanded(child: center),
+          if (panelWidget != null) ...[
+            Container(height: 1, color: PcColors.border),
+            SizedBox(height: panelHeight, child: panelWidget),
+          ],
+          _mobileBottomTabs(),
+        ],
+      );
+    }
+    final toastBottom = landscapeSide ? 64.0 : (panelWidget == null ? 64.0 : panelHeight + 64.0);
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (didPop) return;
+        if (_mobilePanel != null) {
+          setState(() => _mobilePanel = null);
+        } else if (widget.onBackToStart != null) {
+          unawaited(_goStartScreen());
+        } else {
+          SystemNavigator.pop();
+        }
+      },
+      child: Scaffold(
+        backgroundColor: PcColors.bg,
+        body: SafeArea(
+          child: Stack(
+            children: [
+              Positioned.fill(child: body),
+              if (_toastText != null) _toastOverlay(bottom: toastBottom),
             ],
           ),
         ),
       ),
     );
+  }
+
+  Widget _mobileTopBar(PcPhoto? p, ToneAdjustments adj) {
+    final pos = p == null ? 0 : _histPos(p.id);
+    final histLen = p == null ? 0 : _historyList(p.id).length;
+    final canUndo = p != null && pos > 0;
+    final canRedo = p != null && pos < histLen - 1;
+    return Container(
+      height: 48,
+      decoration: const BoxDecoration(
+        color: PcColors.bar,
+        border: Border(bottom: BorderSide(color: PcColors.border)),
+      ),
+      padding: const EdgeInsets.symmetric(horizontal: 6),
+      child: LayoutBuilder(
+        builder: (context, c) {
+          final showBrandText = c.maxWidth >= 430;
+          final showHistory = c.maxWidth >= 330;
+          return Row(
+            children: [
+              const SizedBox(width: 2),
+              Container(
+                width: 28,
+                height: 28,
+                decoration: BoxDecoration(color: PcColors.accent, borderRadius: BorderRadius.circular(4)),
+                child: const Icon(Icons.photo_camera_rounded, size: 16, color: PcColors.accentInk),
+              ),
+              if (showBrandText) ...[
+                const SizedBox(width: 8),
+                const Text(
+                  'ZORA',
+                  style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800, letterSpacing: 2.2, height: 1.1),
+                ),
+              ],
+              const SizedBox(width: 2),
+              PcMenuButton(
+                label: 'File',
+                icon: Icons.menu_rounded,
+                tooltip: pcT('File'),
+                entries: _fileMenuEntries(p, adj),
+              ),
+              PcMenuButton(
+                label: 'Settings',
+                icon: Icons.settings_outlined,
+                tooltip: pcT('Settings'),
+                entries: pcSettingsMenuEntries(onAbout: _aboutAction, onCheckUpdates: _checkUpdatesAction),
+              ),
+              const Spacer(),
+              if (showHistory) ...[
+                _MobileTopAction(
+                  key: const ValueKey<String>('pc-top-undo'),
+                  icon: Icons.undo_rounded,
+                  tooltip: pcT('Undo (Ctrl+Z)'),
+                  onTap: canUndo ? _undo : null,
+                ),
+                _MobileTopAction(
+                  key: const ValueKey<String>('pc-top-redo'),
+                  icon: Icons.redo_rounded,
+                  tooltip: pcT('Redo (Ctrl+Y)'),
+                  onTap: canRedo ? _redo : null,
+                ),
+              ],
+              _MobileTopAction(
+                icon: Icons.compare_rounded,
+                tooltip: pcT('Before'),
+                active: _showOriginal,
+                onTap: p == null ? null : _toggleOriginal,
+              ),
+              const SizedBox(width: 4),
+              _MobileExportButton(onTap: p == null ? null : () => unawaited(_export())),
+              const SizedBox(width: 2),
+            ],
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _mobileBottomTabs() {
+    Widget tab(String id, IconData icon, String label) {
+      final active = _mobilePanel == id;
+      return Expanded(
+        child: GestureDetector(
+          key: ValueKey<String>('pc-mobile-tab-$id'),
+          behavior: HitTestBehavior.opaque,
+          onTap: () => _toggleMobilePanel(id),
+          child: Container(
+            height: 54,
+            decoration: BoxDecoration(
+              color: active ? PcColors.accent.withValues(alpha: 0.08) : Colors.transparent,
+              border: Border(top: BorderSide(color: active ? PcColors.accent : Colors.transparent, width: 2)),
+            ),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(icon, size: 20, color: active ? PcColors.accentHi : PcColors.textDim),
+                const SizedBox(height: 3),
+                Text(
+                  pcT(label),
+                  style: TextStyle(
+                    fontSize: 10,
+                    fontWeight: active ? FontWeight.w800 : FontWeight.w600,
+                    color: active ? PcColors.accentHi : PcColors.muted,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Container(
+      decoration: const BoxDecoration(
+        color: PcColors.bar,
+        border: Border(top: BorderSide(color: PcColors.border)),
+      ),
+      child: Row(
+        children: [
+          tab('photos', Icons.photo_library_outlined, 'Photos'),
+          tab('presets', Icons.style_outlined, 'Presets'),
+          tab('adjust', Icons.tune_rounded, 'Adjust'),
+        ],
+      ),
+    );
+  }
+
+  Widget _mobilePanelContent(String panel, PcPhoto? p, ToneAdjustments adj) {
+    switch (panel) {
+      case 'photos':
+        return Container(
+          color: PcColors.panel,
+          child: Column(
+            children: [
+              _catalogHeader(),
+              Expanded(child: _catalogList()),
+              Container(height: 1, color: PcColors.border),
+              _currentLookFooter(p, adj),
+            ],
+          ),
+        );
+      case 'presets':
+        final applied = p == null ? null : _applied[p.id];
+        return Container(
+          color: PcColors.panel,
+          child: Column(
+            children: [
+              Container(
+                height: 34,
+                padding: const EdgeInsets.only(left: 12, right: 12),
+                decoration: const BoxDecoration(
+                  border: Border(bottom: BorderSide(color: PcColors.borderSoft)),
+                ),
+                child: Row(
+                  children: [
+                    Text(pcT('Presets').toUpperCase(), style: pcOverline),
+                    if (applied != null) ...[
+                      const SizedBox(width: 6),
+                      Container(
+                        width: 4.5,
+                        height: 4.5,
+                        decoration: const BoxDecoration(color: PcColors.accent, shape: BoxShape.circle),
+                      ),
+                    ],
+                    const Spacer(),
+                    Text(
+                      '${_customPresets.length + (_builtInsVisible ? _builtIn.length : 0)}',
+                      style: pcOverline.copyWith(fontSize: 8.6, letterSpacing: 1.0),
+                    ),
+                  ],
+                ),
+              ),
+              Expanded(child: _presetList(p)),
+              Container(height: 1, color: PcColors.border),
+              _currentLookFooter(p, adj),
+            ],
+          ),
+        );
+      default:
+        return _rightPanel(p, adj, compact: true);
+    }
   }
 
   // ---------------------------------------------------------------- top bar
@@ -2511,6 +2876,19 @@ class _PcWorkspaceState extends State<PcWorkspace> {
         label: 'Batch Export…',
         icon: Icons.burst_mode_outlined,
         onTap: p != null ? () => unawaited(_openBatchExport()) : null,
+      ),
+      PcMenuEntry.sep,
+      PcMenuEntry(
+        label: 'Copy adjustments',
+        icon: Icons.copy_all_rounded,
+        shortcut: 'Ctrl+Shift+C',
+        onTap: p != null ? () => _copyAdjustments(p) : null,
+      ),
+      PcMenuEntry(
+        label: 'Paste adjustments',
+        icon: Icons.content_paste_rounded,
+        shortcut: 'Ctrl+Shift+V',
+        onTap: p != null && _copiedLook != null ? () => _pasteAdjustments(p) : null,
       ),
       PcMenuEntry.sep,
       PcMenuEntry(
@@ -2875,6 +3253,7 @@ class _PcWorkspaceState extends State<PcWorkspace> {
     return PcHover(
       cursor: SystemMouseCursors.click,
       builder: (context, hover) => GestureDetector(
+        key: ValueKey<String>('pc-catalog-tile-${p.id}'),
         behavior: HitTestBehavior.opaque,
         onTap: () {
           final keys = HardwareKeyboard.instance;
@@ -2888,6 +3267,7 @@ class _PcWorkspaceState extends State<PcWorkspace> {
           }
         },
         onSecondaryTapUp: (d) => unawaited(_showCatalogPhotoMenu(i, p, d.globalPosition)),
+        onLongPressStart: (d) => unawaited(_showCatalogPhotoMenu(i, p, d.globalPosition)),
         child: Container(
           height: 58,
           padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
@@ -3302,6 +3682,13 @@ class _PcWorkspaceState extends State<PcWorkspace> {
                 child: GestureDetector(
                 behavior: HitTestBehavior.translucent,
                 onDoubleTap: cropOn || healOn ? null : _toggleZoom,
+                onSecondaryTapUp: cropOn || healOn || editingMask
+                    ? null
+                    : (d) => unawaited(_showStagePhotoMenu(p, d.globalPosition)),
+                onLongPressStart: cropOn || healOn || editingMask ||
+                        !PcLayout.useMobileWorkspace(c.maxWidth, c.maxHeight)
+                    ? null
+                    : (d) => unawaited(_showStagePhotoMenu(p, d.globalPosition)),
                 child: InteractiveViewer(
                   transformationController: _zoom,
                   minScale: 1,
@@ -3501,7 +3888,7 @@ class _PcWorkspaceState extends State<PcWorkspace> {
 
   // ------------------------------------------------------------- right panel
 
-  Widget _rightPanel(PcPhoto? p, ToneAdjustments adj) {
+  Widget _rightPanel(PcPhoto? p, ToneAdjustments adj, {bool compact = false}) {
     final lang = PcSettings.instance.language;
     final pid = p?.id ?? '';
     final hist = _memoized('histogram', '$lang|${_oid(_hist)}', _histogramBlock);
@@ -3600,6 +3987,38 @@ class _PcWorkspaceState extends State<PcWorkspace> {
           ),
           footer,
         ],
+      );
+    }
+    if (compact) {
+      // Touch panel: a shorter panel cannot spare a fixed histogram header, so
+      // the histogram scrolls together with the look card and the sections.
+      return Container(
+        color: PcColors.panel,
+        child: p == null
+            ? Center(
+                child: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Text(
+                    pcT('Select a photo to adjust'),
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(fontSize: 11.5, height: 1.5, color: PcColors.muted),
+                  ),
+                ),
+              )
+            : Scrollbar(
+                controller: _rightScroll,
+                child: SingleChildScrollView(
+                  controller: _rightScroll,
+                  padding: const EdgeInsets.only(bottom: 10),
+                  child: Column(
+                    children: [
+                      hist,
+                      Container(height: 1, color: PcColors.border),
+                      body,
+                    ],
+                  ),
+                ),
+              ),
       );
     }
     return Container(
@@ -5983,6 +6402,81 @@ class _TopIconAction extends StatelessWidget {
               color: enabled ? PcColors.textDim : PcColors.faint.withValues(alpha: 0.55),
             ),
           ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Touch-sized icon button for the compact Android header.
+class _MobileTopAction extends StatelessWidget {
+  final IconData icon;
+  final String tooltip;
+  final VoidCallback? onTap;
+  final bool active;
+
+  const _MobileTopAction({super.key, required this.icon, required this.tooltip, this.onTap, this.active = false});
+
+  @override
+  Widget build(BuildContext context) {
+    final enabled = onTap != null;
+    return Tooltip(
+      message: tooltip,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: Container(
+          width: 34,
+          height: 38,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: active ? PcColors.accent.withValues(alpha: 0.16) : Colors.transparent,
+            borderRadius: BorderRadius.circular(4),
+          ),
+          child: Icon(
+            icon,
+            size: 19,
+            color: !enabled ? PcColors.faint.withValues(alpha: 0.6) : (active ? PcColors.accentHi : PcColors.textDim),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Compact amber Export button for the Android header.
+class _MobileExportButton extends StatelessWidget {
+  final VoidCallback? onTap;
+
+  const _MobileExportButton({this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    final enabled = onTap != null;
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: onTap,
+      child: Container(
+        height: 32,
+        padding: const EdgeInsets.symmetric(horizontal: 10),
+        decoration: BoxDecoration(
+          color: enabled ? PcColors.accent : PcColors.track,
+          borderRadius: BorderRadius.circular(4),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.save_alt_rounded, size: 15, color: enabled ? PcColors.accentInk : PcColors.muted),
+            const SizedBox(width: 5),
+            Text(
+              pcT('Export'),
+              style: TextStyle(
+                fontSize: 11.5,
+                fontWeight: FontWeight.w800,
+                color: enabled ? PcColors.accentInk : PcColors.muted,
+              ),
+            ),
+          ],
         ),
       ),
     );

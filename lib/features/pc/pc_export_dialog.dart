@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../../../core/editing/tone_adjustments.dart';
 import '../../../core/services/export_service.dart';
+import 'pc_layout.dart';
 import 'pc_models.dart';
 import 'pc_theme.dart';
 import 'pc_widgets.dart';
@@ -89,7 +90,7 @@ class _PcExportDialogState extends State<PcExportDialog> {
         bytes,
         filename: filename,
         mime: _format == 'png' ? 'image/png' : 'image/jpeg',
-        toGallery: false,
+        toGallery: PcLayout.exportToGallery,
       );
       if (!mounted) return;
       setState(() {
@@ -128,7 +129,7 @@ class _PcExportDialogState extends State<PcExportDialog> {
         : '${out.w} × ${out.h} px  ·  ${(out.w * out.h / 1e6).toStringAsFixed(1)} MP';
     return Dialog(
       backgroundColor: Colors.transparent,
-      insetPadding: const EdgeInsets.all(24),
+      insetPadding: EdgeInsets.all(PcLayout.isMobilePlatform ? 14 : 24),
       child: Container(
         width: 500,
         decoration: BoxDecoration(
@@ -180,9 +181,10 @@ class _PcExportDialogState extends State<PcExportDialog> {
               ),
             ),
             const Divider(height: 1, color: PcColors.border),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(18, 16, 18, 6),
-              child: Column(
+            Flexible(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(18, 16, 18, 6),
+                child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   _row(
@@ -359,6 +361,7 @@ class _PcExportDialogState extends State<PcExportDialog> {
                       ),
                     ),
                 ],
+              ),
               ),
             ),
             const Divider(height: 1, color: PcColors.border),

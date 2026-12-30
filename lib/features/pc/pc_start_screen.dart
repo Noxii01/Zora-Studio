@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import '../../core/services/photo_data.dart';
 import '../../core/services/photo_library.dart';
 import '../../core/services/photo_picker.dart';
+import 'pc_layout.dart';
 import 'pc_menu.dart';
 import 'pc_models.dart';
 import 'pc_projects.dart';
@@ -224,35 +225,49 @@ class _PcStartScreenState extends State<PcStartScreen> {
           body: Stack(
             children: [
               const Positioned.fill(child: CustomPaint(painter: _PcWelcomeBackdrop())),
-              Column(
-                children: [
-                  _topBar(context, samples),
-                  Expanded(
-                    child: LayoutBuilder(
-                      builder: (context, c) {
-                        final wide = c.maxWidth >= 1120;
-                        return Row(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            SizedBox(width: wide ? 300 : 270, child: _introPanel(context)),
-                            Container(width: 1, color: PcColors.border),
-                            Expanded(child: _recentPanel(catalog)),
-                            if (wide) ...[
-                              Container(width: 1, color: PcColors.border),
-                              SizedBox(width: 280, child: _tipsPanel(context)),
-                            ],
-                          ],
-                        );
-                      },
-                    ),
-                  ),
-                ],
+              SafeArea(
+                child: LayoutBuilder(
+                  builder: (context, screen) {
+                    if (PcLayout.useMobileStart(screen.maxWidth, screen.maxHeight)) {
+                      return Column(
+                        children: [
+                          _mobileTopBar(context, samples),
+                          Expanded(child: _mobileHome(context, catalog, screen.maxWidth)),
+                        ],
+                      );
+                    }
+                    return Column(
+                      children: [
+                        _topBar(context, samples),
+                        Expanded(
+                          child: LayoutBuilder(
+                            builder: (context, c) {
+                              final wide = c.maxWidth >= 1120;
+                              return Row(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  SizedBox(width: wide ? 300 : 270, child: _introPanel(context)),
+                                  Container(width: 1, color: PcColors.border),
+                                  Expanded(child: _recentPanel(catalog)),
+                                  if (wide) ...[
+                                    Container(width: 1, color: PcColors.border),
+                                    SizedBox(width: 280, child: _tipsPanel(context)),
+                                  ],
+                                ],
+                              );
+                            },
+                          ),
+                        ),
+                      ],
+                    );
+                  },
+                ),
               ),
               if (_toast != null)
                 Positioned(
                   left: 0,
                   right: 0,
-                  bottom: 28,
+                  bottom: 28 + MediaQuery.paddingOf(context).bottom,
                   child: IgnorePointer(
                     child: Center(
                       child: Container(
@@ -386,6 +401,255 @@ class _PcStartScreenState extends State<PcStartScreen> {
               ],
             ),
           ),
+        ],
+      ),
+    );
+  }
+
+  // ------------------------------------------------------------ touch layout
+  // Android phone layout: the same welcome screen stacked into one vertical
+  // scroll — compact header, intro card with the two start buttons, unfinished
+  // projects, a two-column photo grid and the quick-start / language panel.
+
+  Widget _mobileTopBar(BuildContext context, List<PcPhoto> samples) {
+    final entries = [
+      PcMenuEntry(
+        label: 'New Project…',
+        icon: Icons.note_add_outlined,
+        onTap: widget.onNewProject,
+      ),
+      PcMenuEntry(
+        label: 'Open Photos…',
+        icon: Icons.add_photo_alternate_outlined,
+        onTap: widget.onNewProject,
+      ),
+      PcMenuEntry.sep,
+      PcMenuEntry(
+        label: 'Open Sample Project',
+        icon: Icons.photo_library_outlined,
+        onTap: samples.isEmpty ? null : () => widget.onOpenPhoto(samples.first),
+      ),
+    ];
+    return Container(
+      height: 46,
+      padding: const EdgeInsets.symmetric(horizontal: 6),
+      decoration: const BoxDecoration(
+        color: PcColors.bar,
+        border: Border(bottom: BorderSide(color: PcColors.border)),
+      ),
+      child: Row(
+        children: [
+          const SizedBox(width: 4),
+          _brand(),
+          const Spacer(),
+          PcMenuButton(
+            label: 'File',
+            icon: Icons.menu_rounded,
+            tooltip: pcT('File'),
+            entries: entries,
+          ),
+          PcMenuButton(
+            label: 'Settings',
+            icon: Icons.settings_outlined,
+            tooltip: pcT('Settings'),
+            entries: pcSettingsMenuEntries(
+              onAbout: widget.onAbout,
+              onCheckUpdates: widget.onCheckUpdates ?? () => unawaited(showPcUpdatesDialog(context)),
+            ),
+          ),
+          const SizedBox(width: 6),
+        ],
+      ),
+    );
+  }
+
+  Widget _mobileHome(BuildContext context, List<PcPhoto> catalog, double width) {
+    return SingleChildScrollView(
+      key: const Key('pc-mobile-home-scroll'),
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _mobileIntro(context),
+          _mobileRecent(catalog, width),
+          _tipsPanel(context, fill: false),
+        ],
+      ),
+    );
+  }
+
+  Widget _mobileIntro(BuildContext context) {
+    return Container(
+      color: PcColors.section,
+      padding: const EdgeInsets.fromLTRB(18, 20, 18, 18),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Container(
+                width: 50,
+                height: 50,
+                decoration: BoxDecoration(
+                  color: PcColors.inset,
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(color: PcColors.accent, width: 2),
+                  boxShadow: [
+                    BoxShadow(color: Colors.black.withValues(alpha: 0.45), blurRadius: 20, offset: const Offset(0, 8)),
+                  ],
+                ),
+                alignment: Alignment.center,
+                child: const Text(
+                  'Z',
+                  style: TextStyle(fontSize: 31, fontWeight: FontWeight.w900, color: PcColors.accent, height: 1),
+                ),
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      pcT('Welcome to Zora Studio'),
+                      style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800, height: 1.18, letterSpacing: -0.2),
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      pcT(
+                        'A calm, offline darkroom for your photographs. No account, no cloud, no subscription - everything is rendered on this PC.',
+                      ),
+                      style: const TextStyle(fontSize: 11.5, height: 1.5, color: PcColors.muted),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 18),
+          _StartButton(
+            label: pcT('New Project'),
+            icon: Icons.add_rounded,
+            primary: true,
+            onTap: widget.onNewProject,
+          ),
+          const SizedBox(height: 10),
+          _StartButton(
+            label: pcT('Open Photos'),
+            icon: Icons.folder_open_rounded,
+            onTap: widget.onNewProject,
+          ),
+          const SizedBox(height: 10),
+          Text(
+            pcT('Start a new project and load photos'),
+            style: const TextStyle(fontSize: 10.5, height: 1.45, color: PcColors.faint),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _mobileRecent(List<PcPhoto> catalog, double width) {
+    final cols = width >= 600 ? 3 : 2;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 18, 16, 16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (_drafts.isNotEmpty) ...[
+            Row(
+              children: [
+                Text(
+                  pcT('Unfinished projects'),
+                  style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700, letterSpacing: -0.1),
+                ),
+                const SizedBox(width: 8),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                  decoration: BoxDecoration(
+                    color: PcColors.accent.withValues(alpha: 0.14),
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(color: PcColors.accent.withValues(alpha: 0.4)),
+                  ),
+                  child: Text(
+                    '${_drafts.length}',
+                    style: const TextStyle(fontSize: 9.6, fontWeight: FontWeight.w800, color: PcColors.accentHi),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 3),
+            Text(
+              pcT('Continue where you left off, or delete a project you no longer need'),
+              style: const TextStyle(fontSize: 11, color: PcColors.muted),
+            ),
+            const SizedBox(height: 12),
+            SizedBox(
+              height: 152,
+              child: ListView.separated(
+                key: const Key('pc-drafts-list'),
+                controller: _draftsScroll,
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.only(bottom: 4, right: 4),
+                itemCount: _drafts.length,
+                separatorBuilder: (_, _) => const SizedBox(width: _draftGap),
+                itemBuilder: (context, i) => _draftCard(_drafts[i], catalog),
+              ),
+            ),
+            const SizedBox(height: 18),
+          ],
+          Text(
+            pcT('Recent photos'),
+            style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700, letterSpacing: -0.1),
+          ),
+          const SizedBox(height: 3),
+          Text(
+            pcT('Samples & My Photos'),
+            style: const TextStyle(fontSize: 11, color: PcColors.muted),
+          ),
+          const SizedBox(height: 14),
+          if (catalog.isEmpty)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 28),
+              child: Column(
+                children: [
+                  const Icon(Icons.photo_library_outlined, size: 34, color: PcColors.faint),
+                  const SizedBox(height: 10),
+                  Text(
+                    pcT('No photos yet'),
+                    style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: PcColors.textDim),
+                  ),
+                  const SizedBox(height: 5),
+                  Text(
+                    pcT('Create a new project to load photos from this PC.'),
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(fontSize: 11.5, color: PcColors.muted),
+                  ),
+                  const SizedBox(height: 16),
+                  _StartButton(
+                    label: pcT('New Project'),
+                    icon: Icons.add_rounded,
+                    primary: true,
+                    width: 190,
+                    onTap: widget.onNewProject,
+                  ),
+                ],
+              ),
+            )
+          else
+            GridView.builder(
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              padding: EdgeInsets.zero,
+              gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                crossAxisCount: cols,
+                mainAxisSpacing: 14,
+                crossAxisSpacing: 14,
+                childAspectRatio: 0.9,
+              ),
+              itemCount: catalog.length,
+              itemBuilder: (context, i) => _photoCard(catalog[i]),
+            ),
         ],
       ),
     );
@@ -796,6 +1060,7 @@ class _PcStartScreenState extends State<PcStartScreen> {
         behavior: HitTestBehavior.opaque,
         onTap: () => widget.onOpenPhoto(p),
         onSecondaryTapUp: (d) => unawaited(_showPhotoMenu(p, d.globalPosition)),
+        onLongPressStart: (d) => unawaited(_showPhotoMenu(p, d.globalPosition)),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -884,7 +1149,7 @@ class _PcStartScreenState extends State<PcStartScreen> {
     );
   }
 
-  Widget _tipsPanel(BuildContext context) {
+  Widget _tipsPanel(BuildContext context, {bool fill = true}) {
     final s = PcSettings.instance;
     return Container(
       color: PcColors.section,
@@ -935,7 +1200,7 @@ class _PcStartScreenState extends State<PcStartScreen> {
               ),
             ],
           ),
-          const Spacer(),
+          if (fill) const Spacer() else const SizedBox(height: 18),
           Container(
             width: double.infinity,
             padding: const EdgeInsets.all(11),
@@ -1241,7 +1506,7 @@ class _PcNewProjectDialogState extends State<PcNewProjectDialog> {
     final canCreate = _photos.isNotEmpty;
     return Dialog(
       backgroundColor: Colors.transparent,
-      insetPadding: const EdgeInsets.all(24),
+      insetPadding: EdgeInsets.all(PcLayout.isMobilePlatform ? 14 : 24),
       child: Container(
         width: 540,
         decoration: BoxDecoration(
@@ -1286,9 +1551,10 @@ class _PcNewProjectDialogState extends State<PcNewProjectDialog> {
               ),
             ),
             const Divider(height: 1, color: PcColors.border),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(18, 16, 18, 8),
-              child: Column(
+            Flexible(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(18, 16, 18, 8),
+                child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   Text(
@@ -1324,7 +1590,9 @@ class _PcNewProjectDialogState extends State<PcNewProjectDialog> {
                   ),
                   const SizedBox(height: 8),
                   Container(
-                    constraints: const BoxConstraints(minHeight: 112, maxHeight: 156),
+                    // The empty-state hint wraps onto several lines on narrow
+                    // phones, so it may grow; only the picked-photo list is capped.
+                    constraints: BoxConstraints(minHeight: 112, maxHeight: _photos.isEmpty ? double.infinity : 156),
                     decoration: BoxDecoration(
                       color: PcColors.inset,
                       borderRadius: BorderRadius.circular(5),
@@ -1476,6 +1744,7 @@ class _PcNewProjectDialogState extends State<PcNewProjectDialog> {
                     ],
                   ),
                 ],
+              ),
               ),
             ),
             Padding(

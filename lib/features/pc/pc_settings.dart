@@ -224,6 +224,8 @@ const Map<String, String> _sk = {
   // Panels / sections
   'Catalog': 'Katalóg',
   'Presets': 'Predvoľby',
+  'Adjust': 'Upraviť',
+  'Select a photo to adjust': 'Vyberte fotku na úpravu.',
   'Current look': 'Aktuálny vzhľad',
   'Histogram': 'Histogram',
   'Look': 'Vzhľad',
@@ -480,6 +482,10 @@ const Map<String, String> _sk = {
   'Adjustments': 'Úpravy',
   'Preset amount': 'Sila predvoľby',
   'Reset all': 'Vynulovať všetko',
+  'Copy adjustments': 'Kopírovať úpravy',
+  'Paste adjustments': 'Vložiť úpravy',
+  'Adjustments copied': 'Úpravy skopírované',
+  'Adjustments pasted': 'Úpravy vložené',
   'Detail': 'Detaily',
   'Sharpening': 'Doostrenie',
   'Noise Reduction': 'Potlačenie šumu',
@@ -541,6 +547,10 @@ const Map<String, String> _sk = {
   'Each finished file was sent to its own save dialog.':
       'Každý hotový súbor sa poslal do vlastného dialógu na uloženie.',
   'Saved to': 'Uložené do',
+  'Saved to your gallery in the Zora album.': 'Uložené do galérie v albume Zora.',
+  'Gallery · Zora album': 'Galéria · album Zora',
+  'Every finished photo is saved to your gallery in the Zora album.':
+      'Každá hotová fotka sa uloží do galérie v albume Zora.',
   'Exported': 'Exportované',
   'Failed': 'Zlyhalo',
   'Exporting': 'Exportuje sa',
@@ -662,6 +672,8 @@ const Map<String, String> _cs = {
   // Panels / sections
   'Catalog': 'Katalog',
   'Presets': 'Předvolby',
+  'Adjust': 'Upravit',
+  'Select a photo to adjust': 'Vyberte fotku k úpravě.',
   'Current look': 'Aktuální vzhled',
   'Histogram': 'Histogram',
   'Look': 'Vzhled',
@@ -918,6 +930,10 @@ const Map<String, String> _cs = {
   'Adjustments': 'Úpravy',
   'Preset amount': 'Síla předvolby',
   'Reset all': 'Vynulovat vše',
+  'Copy adjustments': 'Kopírovat úpravy',
+  'Paste adjustments': 'Vložit úpravy',
+  'Adjustments copied': 'Úpravy zkopírovány',
+  'Adjustments pasted': 'Úpravy vloženy',
   'Detail': 'Detaily',
   'Sharpening': 'Doostření',
   'Noise Reduction': 'Potlačení šumu',
@@ -979,6 +995,10 @@ const Map<String, String> _cs = {
   'Each finished file was sent to its own save dialog.':
       'Každý hotový soubor se odeslal do vlastního dialogu pro uložení.',
   'Saved to': 'Uloženo do',
+  'Saved to your gallery in the Zora album.': 'Uloženo do galerie v albu Zora.',
+  'Gallery · Zora album': 'Galerie · album Zora',
+  'Every finished photo is saved to your gallery in the Zora album.':
+      'Každá hotová fotka se uloží do galerie v albu Zora.',
   'Exported': 'Exportováno',
   'Failed': 'Selhalo',
   'Exporting': 'Exportuje se',

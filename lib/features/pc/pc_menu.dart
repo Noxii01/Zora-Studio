@@ -29,11 +29,16 @@ class PcMenuEntry {
 }
 
 /// Compact Krita/Lightroom-style menu trigger with a dark popup list.
+/// When [icon] is set the trigger is a square icon button instead of a text
+/// label — used by the compact Android header so the same entries stay one
+/// tap away on phones.
 class PcMenuButton extends StatelessWidget {
   final String label;
   final List<PcMenuEntry> entries;
+  final IconData? icon;
+  final String? tooltip;
 
-  const PcMenuButton({super.key, required this.label, required this.entries});
+  const PcMenuButton({super.key, required this.label, required this.entries, this.icon, this.tooltip});
 
   @override
   Widget build(BuildContext context) {
@@ -59,24 +64,41 @@ class PcMenuButton extends StatelessWidget {
       },
       child: PcHover(
         cursor: SystemMouseCursors.click,
-        builder: (context, hover) => Container(
-          height: 28,
-          padding: const EdgeInsets.symmetric(horizontal: 9),
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            color: hover ? Colors.white.withValues(alpha: 0.055) : Colors.transparent,
-            borderRadius: BorderRadius.circular(4),
-          ),
-          child: Text(
-            pcT(label),
-            style: TextStyle(
-              fontSize: 11.5,
-              fontWeight: FontWeight.w600,
-              color: hover ? PcColors.text : PcColors.textDim,
-              height: 1.1,
+        builder: (context, hover) {
+          if (icon != null) {
+            return Tooltip(
+              message: tooltip ?? pcT(label),
+              child: Container(
+                width: 38,
+                height: 38,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: hover ? Colors.white.withValues(alpha: 0.06) : Colors.transparent,
+                  borderRadius: BorderRadius.circular(4),
+                ),
+                child: Icon(icon, size: 21, color: hover ? PcColors.text : PcColors.textDim),
+              ),
+            );
+          }
+          return Container(
+            height: 28,
+            padding: const EdgeInsets.symmetric(horizontal: 9),
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: hover ? Colors.white.withValues(alpha: 0.055) : Colors.transparent,
+              borderRadius: BorderRadius.circular(4),
             ),
-          ),
-        ),
+            child: Text(
+              pcT(label),
+              style: TextStyle(
+                fontSize: 11.5,
+                fontWeight: FontWeight.w600,
+                color: hover ? PcColors.text : PcColors.textDim,
+                height: 1.1,
+              ),
+            ),
+          );
+        },
       ),
     );
   }

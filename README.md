@@ -4,12 +4,13 @@
 
 ### `NO ACCOUNT · NO CLOUD · FREE FOREVER`
 
-**Zora Studio** is a calm, fast, **100% offline** darkroom for photographers on Windows 10/11 (x64). Develop RAW and JPEG photos, fine-tune light, colour, curves and local masks, and export at full resolution up to 4K — with no account, no cloud, no ads, no tracking and no subscription. Everything is computed locally on your PC.
+**Zora Studio** is a calm, fast, **100% offline** darkroom for photographers on Windows 10/11 (x64) and Android 7.0+. Develop RAW and JPEG photos, fine-tune light, colour, curves and local masks, and export at full resolution up to 4K — with no account, no cloud, no ads, no tracking and no subscription. Everything is computed locally on your device.
 
 | | |
 |---|---|
-| **Installer (recommended)** | [`Zora-Studio-Setup-1.1.4.exe`](https://github.com/Noxii01/Zora-Studio/releases/latest/download/Zora-Studio-Setup-1.1.4.exe) |
-| **Portable version (no install)** | [`Zora-Studio-1.1.4.exe`](https://github.com/Noxii01/Zora-Studio/releases/latest/download/Zora-Studio-1.1.4.exe) |
+| **Windows installer (recommended)** | [`Zora-Studio-Setup-1.1.5.exe`](https://github.com/Noxii01/Zora-Studio/releases/latest/download/Zora-Studio-Setup-1.1.5.exe) |
+| **Windows portable (no install)** | [`Zora-Studio-1.1.5.exe`](https://github.com/Noxii01/Zora-Studio/releases/latest/download/Zora-Studio-1.1.5.exe) |
+| **Android APK (Android 7.0+)** | [`Zora-Studio-Android-1.1.5.apk`](https://github.com/Noxii01/Zora-Studio/releases/latest/download/Zora-Studio-Android-1.1.5.apk) |
 | **All releases & changelogs** | [GitHub Releases](https://github.com/Noxii01/Zora-Studio/releases) |
 
 > The installer needs no admin rights, creates Desktop and Start menu shortcuts, and preserves your presets, drafts and My Photos library when updating. It is not code-signed yet, so Windows SmartScreen may show *More info → Run anyway* on first launch.
@@ -58,6 +59,8 @@
 - **49 built-in presets** in 8 groups + **My Presets** (save, delete, survive restarts)
 - **Autosaved drafts** — unfinished projects are always saved; closing with unsaved edits asks *Save & close / Export… / Keep as draft & close / Cancel*
 - **History + Undo / Redo**, multi-photo selection, **Sync to selected** and **Batch export** (optional `Zora Export` subfolder)
+- **Copy / Paste adjustments** — copy the full global look (light, colour, curve, mixer, grading, effects, B&W) to another photo from the File menu, right-click / long-press a photo, or `Ctrl+Shift+C` / `Ctrl+Shift+V`; crop, local masks and Spot Heal stay with each photo, and every paste is a single undoable step
+- **Android app** — the same desktop-style workspace adapted for phones and tablets (bottom Photos / Presets / Adjust tabs, compact header, exports saved to the Gallery in the `Zora` album); requires Android 7.0 (API 24) or newer
 - **Languages**: **English by default**, switchable anytime to **Slovenčina** or **Čeština** on the start screen or in Settings → Language
 
 **Export**
@@ -73,6 +76,7 @@
 | `Ctrl+E` | Export at full resolution |
 | `Ctrl+O` | Import photos |
 | `Ctrl+Z` / `Ctrl+Y` | Undo / Redo |
+| `Ctrl+Shift+C` / `Ctrl+Shift+V` | Copy / Paste adjustments |
 | `1`–`5` / `0` | set 1–5 stars / clear rating |
 | `P` / `X` | Pick / Reject flag |
 | `C` / `H` | Compare / Spot Heal |
@@ -108,7 +112,14 @@ npm.cmd install
 npm.cmd run dist
 ```
 
-Output: `pc/dist/Zora-Studio-Setup-1.1.4.exe` and `pc/dist/Zora-Studio-1.1.4.exe`.
+Output: `pc/dist/Zora-Studio-Setup-1.1.5.exe` and `pc/dist/Zora-Studio-1.1.5.exe`.
+
+```powershell
+# Android APK (requires JDK 17 and the Android SDK):
+flutter build apk --release --target lib\android_main.dart
+```
+
+Output: `build\app\outputs\flutter-apk\app-release.apk` (Android 7.0 / API 24 and newer).
 
 ---
 

@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../../../core/editing/tone_adjustments.dart';
 import '../../../core/services/export_service.dart';
 import 'pc_desktop_bridge.dart';
+import 'pc_layout.dart';
 import 'pc_models.dart';
 import 'pc_settings.dart';
 import 'pc_theme.dart';
@@ -149,7 +150,7 @@ class _PcBatchExportDialogState extends State<PcBatchExportDialog> {
           );
         }
         if (!written) {
-          await ExportService.saveBytes(bytes, filename: filename, mime: _mime, toGallery: false);
+          await ExportService.saveBytes(bytes, filename: filename, mime: _mime, toGallery: PcLayout.exportToGallery);
         }
         _doneCount++;
       } catch (_) {
@@ -163,9 +164,11 @@ class _PcBatchExportDialogState extends State<PcBatchExportDialog> {
       _busy = false;
       _finished = true;
       _stage = '';
-      _note = savedTo == null
-          ? pcT('Each finished file was sent to its own save dialog.')
-          : '${pcT('Saved to')} $savedTo';
+      _note = PcLayout.exportToGallery
+          ? pcT('Saved to your gallery in the Zora album.')
+          : savedTo == null
+              ? pcT('Each finished file was sent to its own save dialog.')
+              : '${pcT('Saved to')} $savedTo';
     });
   }
 
@@ -201,7 +204,7 @@ class _PcBatchExportDialogState extends State<PcBatchExportDialog> {
     final total = n == 0 ? 1 : n;
     return Dialog(
       backgroundColor: Colors.transparent,
-      insetPadding: const EdgeInsets.all(24),
+      insetPadding: EdgeInsets.all(PcLayout.isMobilePlatform ? 14 : 24),
       child: Container(
         width: 520,
         decoration: BoxDecoration(
@@ -258,9 +261,10 @@ class _PcBatchExportDialogState extends State<PcBatchExportDialog> {
               ),
             ),
             const Divider(height: 1, color: PcColors.border),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(18, 16, 18, 6),
-              child: Column(
+            Flexible(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(18, 16, 18, 6),
+                child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   _row(
@@ -332,27 +336,43 @@ class _PcBatchExportDialogState extends State<PcBatchExportDialog> {
                         ),
                         Expanded(
                           child: Text(
-                            _targetFolder ?? pcT('Ask where to save each file'),
+                            PcLayout.exportToGallery
+                                ? pcT('Gallery · Zora album')
+                                : (_targetFolder ?? pcT('Ask where to save each file')),
                             maxLines: 2,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
                               fontSize: 11.2,
-                              color: _folder == null ? PcColors.muted : PcColors.accentHi,
-                              fontWeight: _folder == null ? FontWeight.w500 : FontWeight.w700,
+                              color: (PcLayout.exportToGallery || _folder != null)
+                                  ? PcColors.accentHi
+                                  : PcColors.muted,
+                              fontWeight: (PcLayout.exportToGallery || _folder != null)
+                                  ? FontWeight.w700
+                                  : FontWeight.w500,
                             ),
                           ),
                         ),
-                        const SizedBox(width: 8),
-                        _BatchButton(
-                          key: const ValueKey<String>('pc-batch-choose-folder'),
-                          label: pcT('Choose folder…'),
-                          primary: false,
-                          onTap: _busy ? null : _chooseFolder,
-                        ),
+                        if (!PcLayout.exportToGallery) ...[
+                          const SizedBox(width: 8),
+                          _BatchButton(
+                            key: const ValueKey<String>('pc-batch-choose-folder'),
+                            label: pcT('Choose folder…'),
+                            primary: false,
+                            onTap: _busy ? null : _chooseFolder,
+                          ),
+                        ],
                       ],
                     ),
                   ),
-                  if (_folder == null && _note == null)
+                  if (PcLayout.exportToGallery)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 10),
+                      child: Text(
+                        pcT('Every finished photo is saved to your gallery in the Zora album.'),
+                        style: const TextStyle(fontSize: 10.4, height: 1.4, color: PcColors.faint),
+                      ),
+                    ),
+                  if (!PcLayout.exportToGallery && _folder == null && _note == null)
                     Padding(
                       padding: const EdgeInsets.only(bottom: 8),
                       child: Text(
@@ -362,7 +382,8 @@ class _PcBatchExportDialogState extends State<PcBatchExportDialog> {
                     ),
                   // Opt-in export folder (unchecked by default): a normal tick
                   // box aligned with the destination value column.
-                  Padding(
+                  if (!PcLayout.exportToGallery)
+                    Padding(
                     padding: const EdgeInsets.only(bottom: 10),
                     child: Row(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -501,6 +522,7 @@ class _PcBatchExportDialogState extends State<PcBatchExportDialog> {
                       ),
                     ),
                 ],
+              ),
               ),
             ),
             const Divider(height: 1, color: PcColors.border),

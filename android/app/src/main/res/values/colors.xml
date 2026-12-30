@@ -1,0 +1,6 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Matches PcColors.bg so the window behind Flutter is already dark. -->
+    <color name="launch_bg">#111214</color>
+    <color name="ic_launcher_background">#111214</color>
+</resources>
