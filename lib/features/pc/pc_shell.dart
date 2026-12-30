@@ -1,5 +1,8 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
+import 'pc_android_updates.dart';
 import 'pc_menu.dart';
 import 'pc_models.dart';
 import 'pc_projects.dart';
@@ -40,6 +43,10 @@ class _PcShellState extends State<PcShell> {
     _workspace = !PcSettings.instance.showStartOnLaunch;
     PcUpdates.instance.addListener(_onUpdatesChanged);
     PcUpdates.instance.start();
+    if (PcAndroidUpdates.instance.supported) {
+      PcAndroidUpdates.instance.addListener(_onAndroidUpdatesChanged);
+      unawaited(PcAndroidUpdates.instance.checkOnStartup());
+    }
     WidgetsBinding.instance.addPostFrameCallback((_) => _offerWhatsNew());
   }
 
@@ -47,7 +54,34 @@ class _PcShellState extends State<PcShell> {
   void dispose() {
     PcUpdates.instance.removeListener(_onUpdatesChanged);
     PcUpdates.instance.stop();
+    PcAndroidUpdates.instance.removeListener(_onAndroidUpdatesChanged);
     super.dispose();
+  }
+
+  bool _androidWhatsNewShowing = false;
+
+  void _onAndroidUpdatesChanged() {
+    if (!mounted) return;
+    _offerAndroidWhatsNew();
+  }
+
+  /// Shows the one-time Android startup "What's new" offer (Later / Download
+  /// APK) as soon as the GitHub check finds a newer release.
+  void _offerAndroidWhatsNew() {
+    if (!mounted || _androidWhatsNewShowing) return;
+    final u = PcAndroidUpdates.instance;
+    if (!u.promptPending) return;
+    final release = u.consumePrompt();
+    if (release == null) return;
+    _androidWhatsNewShowing = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!mounted) {
+        _androidWhatsNewShowing = false;
+        return;
+      }
+      await showPcAndroidWhatsNewDialog(context, release: release);
+      _androidWhatsNewShowing = false;
+    });
   }
 
   bool _whatsNewShowing = false;

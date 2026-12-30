@@ -1,7 +1,7 @@
 {
   "name": "zora-studio",
   "productName": "Zora Studio",
-  "version": "1.1.5",
+  "version": "1.1.6",
   "description": "Zora Studio - offline professional photo develop app for photographers",
   "main": "main.js",
   "author": "Zora",

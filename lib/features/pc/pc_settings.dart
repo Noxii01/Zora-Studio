@@ -392,6 +392,11 @@ const Map<String, String> _sk = {
       'Aktualizáciu sa nepodarilo stiahnuť. Skontroluj pripojenie na internet a skús to znova.',
   'Couldn\'t check for updates right now. Please try again later.':
       'Teraz sa nepodarilo skontrolovať aktualizácie. Skús to prosím neskôr.',
+  'Download APK': 'Stiahnuť APK',
+  'Download in your browser, then confirm installation on your device. Your presets, drafts and photos stay untouched.':
+      'Stiahne sa v prehliadači, inštaláciu potvrdíš na zariadení. Tvoje predvoľby, rozpracované projekty a fotky zostanú zachované.',
+  'Couldn\'t open the browser. Open the GitHub release page and download the APK manually.':
+      'Nepodarilo sa otvoriť prehliadač. Otvor stránku vydania na GitHube a stiahni APK ručne.',
 
   // Masking (local adjustments)
   'Masking': 'Maskovanie',
@@ -840,6 +845,11 @@ const Map<String, String> _cs = {
       'Aktualizaci se nepodařilo stáhnout. Zkontroluj připojení k internetu a zkus to znovu.',
   'Couldn\'t check for updates right now. Please try again later.':
       'Teď se nepodařilo zkontrolovat aktualizace. Zkus to prosím později.',
+  'Download APK': 'Stáhnout APK',
+  'Download in your browser, then confirm installation on your device. Your presets, drafts and photos stay untouched.':
+      'Stáhne se v prohlížeči, instalaci potvrdíš na zařízení. Tvé předvolby, rozpracované projekty a fotky zůstanou zachovány.',
+  'Couldn\'t open the browser. Open the GitHub release page and download the APK manually.':
+      'Nepodařilo se otevřít prohlížeč. Otevři stránku vydání na GitHubu a stáhni APK ručně.',
 
   // Masking (local adjustments)
   'Masking': 'Maskování',

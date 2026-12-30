@@ -1,5 +1,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
+    <!-- Update check: queries the public GitHub Releases API for a newer APK.
+         The APK download itself opens in the device browser. -->
+    <uses-permission android:name="android.permission.INTERNET" />
     <!-- Live Photo capture uses the device camera; optional so tablets without a camera can still install the app. -->
     <uses-permission android:name="android.permission.CAMERA" />
     <!-- Saving exports to the gallery's "Zora" album on Android 10 and older.

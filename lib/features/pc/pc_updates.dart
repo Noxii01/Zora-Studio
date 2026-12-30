@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import 'pc_android_updates.dart';
 import 'pc_desktop_bridge.dart';
 import 'pc_settings.dart';
 import 'pc_theme.dart';
@@ -59,7 +60,7 @@ class PcUpdates extends ChangeNotifier {
   static final PcUpdates instance = PcUpdates._();
 
   static const Duration pollInterval = Duration(milliseconds: 400);
-  static const String fallbackVersion = '1.1.5';
+  static const String fallbackVersion = '1.1.6';
 
   Timer? _poll;
   PcUpdateState _state = const PcUpdateState();
@@ -431,6 +432,11 @@ class PcUpdateButton extends StatelessWidget {
 /// Opens the Settings → Check for updates dialog and (optionally) starts a
 /// manual check right away.
 Future<void> showPcUpdatesDialog(BuildContext context, {bool checkNow = true}) {
+  // On Android there is no Electron auto-updater: check GitHub Releases and
+  // offer the APK download instead.
+  if (PcAndroidUpdates.instance.supported) {
+    return showPcAndroidUpdatesDialog(context);
+  }
   if (checkNow) PcUpdates.instance.checkForUpdates();
   return showDialog<void>(
     context: context,
