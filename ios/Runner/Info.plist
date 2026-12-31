@@ -27,7 +27,7 @@
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<key>NSCameraUsageDescription</key>
-	<string>Fotografia uses the camera only when you capture a Live Photo. Captures stay on your device in My Photos.</string>
+	<string>Fotografia uses the camera only when you take a photo or a Live Photo in the app. Captures stay on your device in My Photos.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>Fotografia lets you pick photos (including Live Photos) to edit. Photos are saved only on this device in My Photos.</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>

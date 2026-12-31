@@ -16,6 +16,7 @@ import '../../core/services/photo_library.dart';
 import '../../core/services/photo_picker.dart';
 import '../../core/services/raw_decoder.dart';
 import '../../core/storage/local_storage.dart';
+import '../../shared/widgets/camera_screen.dart';
 import 'pc_batch_dialog.dart';
 import 'pc_export_dialog.dart';
 import 'pc_crop_overlay.dart';
@@ -863,6 +864,50 @@ class _PcWorkspaceState extends State<PcWorkspace> {
         msg = '$msg · ${pcT('RAW without preview skipped')}: ${picked.failedRaw.first}$extra';
       }
       _showToast(msg);
+    } finally {
+      _importing = false;
+    }
+  }
+
+  /// Opens the in-app camera viewfinder (phones only). The user can shoot a
+  /// classic still or a Live Photo, review it, and the kept photo is filed in
+  /// My Photos and opened in the workspace right away.
+  Future<void> _captureWithCamera() async {
+    if (_importing || _dialogOpen) return;
+    _importing = true;
+    try {
+      final captured = await showInAppCamera(
+        context,
+        initialMode: _livePhotoEnabled ? CameraMode.live : CameraMode.photo,
+        translate: pcT,
+      );
+      if (!mounted || captured == null) return;
+      LibraryPhoto? item;
+      try {
+        item = await PhotoLibrary.instance.addPhoto(captured, kind: captured.isLive ? 'live' : 'import');
+      } catch (_) {
+        item = null;
+      }
+      if (!mounted) return;
+      var idx = -1;
+      if (item != null) {
+        idx = _catalog.indexWhere((c) => c.id == 'lib-${item!.id}');
+      }
+      if (idx < 0) {
+        idx = _catalog.indexWhere((c) =>
+            !c.isSample &&
+            c.name == captured.name &&
+            c.bytes.length == captured.bytes.length &&
+            c.motion.length == captured.motion.length);
+      }
+      if (idx >= 0) {
+        if (idx == _index) {
+          unawaited(_openPhoto());
+        } else {
+          _selectIndex(idx);
+        }
+      }
+      _showToast(pcT(captured.isLive ? 'Live Photo saved to My Photos' : 'Photo saved to My Photos'));
     } finally {
       _importing = false;
     }
@@ -3146,6 +3191,12 @@ class _PcWorkspaceState extends State<PcWorkspace> {
         shortcut: 'Ctrl+O',
         onTap: _importing ? null : () => unawaited(_importPhotos()),
       ),
+      if (inAppCameraSupported)
+        PcMenuEntry(
+          label: 'Camera…',
+          icon: Icons.photo_camera_outlined,
+          onTap: _importing ? null : () => unawaited(_captureWithCamera()),
+        ),
       PcMenuEntry.sep,
       PcMenuEntry(
         label: 'Save Project',
@@ -3459,6 +3510,29 @@ class _PcWorkspaceState extends State<PcWorkspace> {
             '${_catalog.length} PHOTOS',
             style: pcOverline.copyWith(fontSize: 8.6, letterSpacing: 1.1),
           ),
+          if (inAppCameraSupported) ...[
+            const SizedBox(width: 2),
+            Tooltip(
+              message: pcT('Take photo with the in-app camera'),
+              child: PcHover(
+                cursor: SystemMouseCursors.click,
+                builder: (context, hover) => GestureDetector(
+                  key: const ValueKey<String>('pc-catalog-camera'),
+                  behavior: HitTestBehavior.opaque,
+                  onTap: _importing ? null : () => unawaited(_captureWithCamera()),
+                  child: SizedBox(
+                    width: 26,
+                    height: 26,
+                    child: Icon(
+                      Icons.photo_camera_outlined,
+                      size: 15,
+                      color: hover ? PcColors.accentHi : PcColors.textDim,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
           const SizedBox(width: 4),
           Tooltip(
             message: 'Import photos (Ctrl+O)',

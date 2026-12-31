@@ -610,6 +610,32 @@ const Map<String, String> _sk = {
       'V Moje fotky ešte nie sú žiadne fotky. Najprv jednu naimportuj alebo nafoť.',
   'Show the motion timeline for live photos in the editor.':
       'Zobraziť časovú os pohybu pre live fotky v editore.',
+  // In-app camera (photo + Live Photo viewfinder)
+  'Camera': 'Fotoaparát',
+  'Camera…': 'Fotoaparát…',
+  'Flip camera': 'Otočiť fotoaparát',
+  'Flash off': 'Blesk vypnutý',
+  'Flash auto': 'Blesk automaticky',
+  'Flash on': 'Blesk zapnutý',
+  'Close camera': 'Zavrieť fotoaparát',
+  'Single still photo': 'Jedna statická fotka',
+  'Live Photo · short motion burst': 'Live Photo · krátky pohybový záber',
+  'Camera is starting…': 'Spúšťam fotoaparát…',
+  'Taking photo…': 'Fotím…',
+  'Capture failed. Please try again.': 'Snímanie zlyhalo. Skús to znova.',
+  'Try again': 'Skúsiť znova',
+  'Retake': 'Znova nasnímať',
+  'Use photo': 'Použiť fotku',
+  'Take photo': 'Odfotiť',
+  'frames': 'snímky',
+  'Camera unavailable': 'Fotoaparát nie je dostupný',
+  'Camera permission is required. Allow camera access in Settings and try again.':
+      'Fotoaparát potrebuje povolenie. Povoľ prístup ku kamere v Nastaveniach a skús to znova.',
+  'No camera was found on this device.': 'V tomto zariadení sa nenašiel žiadny fotoaparát.',
+  'Camera is not available on this device.': 'Fotoaparát nie je v tomto zariadení dostupný.',
+  'Take photo with the in-app camera': 'Odfotiť fotoaparátom v aplikácii',
+  'Photo saved to My Photos': 'Fotka uložená do Moje fotky',
+  'Live Photo saved to My Photos': 'Live Photo uložená do Moje fotky',
 };
 
 const Map<String, String> _cs = {
@@ -1094,4 +1120,30 @@ const Map<String, String> _cs = {
       'V Moje fotky ještě nejsou žádné fotky. Nejprve jednu naimportuj nebo nafoť.',
   'Show the motion timeline for live photos in the editor.':
       'Zobrazit časovou osu pohybu pro live fotky v editoru.',
+  // In-app camera (photo + Live Photo viewfinder)
+  'Camera': 'Fotoaparát',
+  'Camera…': 'Fotoaparát…',
+  'Flip camera': 'Otočit fotoaparát',
+  'Flash off': 'Blesk vypnutý',
+  'Flash auto': 'Blesk automaticky',
+  'Flash on': 'Blesk zapnutý',
+  'Close camera': 'Zavřít fotoaparát',
+  'Single still photo': 'Jedna statická fotka',
+  'Live Photo · short motion burst': 'Live Photo · krátký pohybový záběr',
+  'Camera is starting…': 'Spouštím fotoaparát…',
+  'Taking photo…': 'Fotím…',
+  'Capture failed. Please try again.': 'Snímání selhalo. Zkus to znovu.',
+  'Try again': 'Zkusit znovu',
+  'Retake': 'Znovu nasnímat',
+  'Use photo': 'Použít fotku',
+  'Take photo': 'Vyfotit',
+  'frames': 'snímky',
+  'Camera unavailable': 'Fotoaparát není dostupný',
+  'Camera permission is required. Allow camera access in Settings and try again.':
+      'Fotoaparát potřebuje povolení. Povol přístup ke kameře v Nastavení a zkus to znovu.',
+  'No camera was found on this device.': 'V tomto zařízení nebyl nalezen žádný fotoaparát.',
+  'Camera is not available on this device.': 'Fotoaparát není v tomto zařízení dostupný.',
+  'Take photo with the in-app camera': 'Vyfotit fotoaparátem v aplikaci',
+  'Photo saved to My Photos': 'Fotka uložena do Moje fotky',
+  'Live Photo saved to My Photos': 'Live Photo uložena do Moje fotky',
 };

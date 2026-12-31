@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 
-import '../../core/services/live_photo_capture.dart';
 import '../../core/services/photo_data.dart';
 import '../../core/services/photo_library.dart';
 import '../../core/theme/app_theme.dart';
+import 'camera_screen.dart';
 import 'photo_input.dart';
 import 'ui.dart';
 
@@ -60,54 +60,26 @@ class _PhotoLibrarySheetState extends State<_PhotoLibrarySheet> {
     if (p != null) Navigator.of(context).pop(p);
   }
 
-  Future<void> _captureLive() async {
-    if (_busy || !liveCaptureSupported) return;
+  Future<void> _capture() async {
+    if (_busy || !inAppCameraSupported) return;
+    final captured = await showInAppCamera(context, initialMode: CameraMode.photo);
+    if (!mounted || captured == null) return;
     setState(() {
       _busy = true;
-      _busyLabel = 'Recording Live Photo…';
+      _busyLabel = 'Saving photo…';
     });
-    showDialog<void>(
-      context: context,
-      barrierDismissible: false,
-      builder: (_) => const AlertDialog(
-        backgroundColor: AppColors.card,
-        content: Row(
-          children: [
-            SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2.4, color: AppColors.cyan)),
-            SizedBox(width: 14),
-            Expanded(
-              child: Text(
-                'Recording Live Photo…\nHold steady for a moment',
-                style: TextStyle(fontSize: 12.5, height: 1.4),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-    await Future<void>.delayed(const Duration(milliseconds: 120));
-    PhotoData? captured;
-    try {
-      captured = await captureLivePhoto();
-    } catch (_) {
-      captured = null;
-    }
-    if (!mounted) return;
-    Navigator.of(context, rootNavigator: true).pop(); // close progress dialog
     LibraryPhoto? item;
-    if (captured != null) {
-      item = await PhotoLibrary.instance.addPhoto(captured, kind: 'live');
+    try {
+      item = await PhotoLibrary.instance.addPhoto(captured, kind: captured.isLive ? 'live' : 'import');
+    } catch (_) {
+      item = null;
     }
     if (!mounted) return;
     setState(() {
       _busy = false;
       _busyLabel = '';
     });
-    if (item != null) {
-      Navigator.of(context).pop(item.asPhoto);
-    } else {
-      showToast(context, 'Live Photo capture is not available right now');
-    }
+    Navigator.of(context).pop(item?.asPhoto ?? captured);
   }
 
   @override
@@ -115,7 +87,7 @@ class _PhotoLibrarySheetState extends State<_PhotoLibrarySheet> {
     final mq = MediaQuery.of(context);
     final maxH = mq.size.height * 0.86;
     final gridH = (mq.size.height * 0.42).clamp(150.0, 380.0).toDouble();
-    final canLive = liveCaptureSupported;
+    final canLive = inAppCameraSupported;
     return SafeArea(
       top: false,
       child: ConstrainedBox(
@@ -190,11 +162,11 @@ class _PhotoLibrarySheetState extends State<_PhotoLibrarySheet> {
                         if (canLive)
                           Expanded(
                             child: GhostButton(
-                              label: 'Capture Live',
-                              icon: Icons.motion_photos_on_rounded,
+                              label: 'Camera',
+                              icon: Icons.photo_camera_rounded,
                               small: true,
                               color: AppColors.cyan,
-                              onPressed: _busy ? null : _captureLive,
+                              onPressed: _busy ? null : _capture,
                             ),
                           ),
                       ],

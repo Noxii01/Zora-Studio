@@ -4,10 +4,10 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import '../../core/services/live_photo_capture.dart';
 import '../../core/services/photo_data.dart';
 import '../../core/services/photo_library.dart';
 import '../../core/services/photo_picker.dart';
+import '../../shared/widgets/camera_screen.dart';
 import 'pc_layout.dart';
 import 'pc_menu.dart';
 import 'pc_models.dart';
@@ -1445,7 +1445,6 @@ class _PcNewProjectDialogState extends State<PcNewProjectDialog> {
   late final TextEditingController _name;
   final List<PhotoData> _photos = [];
   bool _picking = false;
-  bool _capturingLive = false;
   bool _showSamples = true;
   bool _showBuiltInPresets = true;
   bool _livePhoto = true;
@@ -1500,39 +1499,37 @@ class _PcNewProjectDialogState extends State<PcNewProjectDialog> {
     unawaited(PcSettings.instance.setShowBuiltInPresets(value));
   }
 
-  /// Records a Live Photo with the device camera (phones only) and files it
-  /// in My Photos so the project can open it with its motion frames.
-  Future<void> _pickLive() async {
-    if (_capturingLive || _picking || !liveCaptureSupported) return;
+  /// Opens the in-app camera with a live viewfinder (phones only). The user
+  /// can shoot a classic still photo or a Live Photo right there; the result is
+  /// filed in My Photos and added to the project. The initial mode follows the
+  /// Live Photo switch, and the mode can still be changed above the shutter.
+  Future<void> _pickWithCamera() async {
+    if (_picking || !inAppCameraSupported) return;
+    setState(() => _warn = null);
+    final p = await showInAppCamera(
+      context,
+      initialMode: _livePhoto ? CameraMode.live : CameraMode.photo,
+      translate: pcT,
+    );
+    if (!mounted || p == null) return;
+    try {
+      await PhotoLibrary.instance.addPhoto(p, kind: p.isLive ? 'live' : 'import');
+    } catch (_) {}
+    if (!mounted) return;
     setState(() {
-      _capturingLive = true;
+      final dup = _photos.any((e) =>
+          e.name == p.name && e.bytes.length == p.bytes.length && e.motion.length == p.motion.length);
+      if (!dup) _photos.add(p);
+      // Shooting a Live Photo implies keeping the motion timeline on.
+      if (p.isLive) _livePhoto = true;
       _warn = null;
     });
-    try {
-      final p = await captureLivePhoto();
-      if (!mounted) return;
-      if (p == null || !p.isLive) {
-        setState(() => _warn = pcT('Live Photo capture is not available right now'));
-        return;
-      }
-      try {
-        await PhotoLibrary.instance.addPhoto(p, kind: 'live');
-      } catch (_) {}
-      if (!mounted) return;
-      setState(() {
-        _photos.add(p);
-        _livePhoto = true;
-        _warn = null;
-      });
-    } finally {
-      if (mounted) setState(() => _capturingLive = false);
-    }
   }
 
   /// Picks a photo already stored in My Photos (including Live Photos captured
   /// earlier, with their motion frames intact).
   Future<void> _pickFromLibrary() async {
-    if (_picking || _capturingLive) return;
+    if (_picking) return;
     final items = PhotoLibrary.instance.items;
     if (items.isEmpty) {
       setState(() => _warn = pcT('No photos in My Photos yet. Import or capture one first.'));
@@ -1772,21 +1769,21 @@ class _PcNewProjectDialogState extends State<PcNewProjectDialog> {
                             },
                           ),
                   ),
-                  if (liveCaptureSupported) ...[
+                  if (inAppCameraSupported) ...[
                     const SizedBox(height: 6),
                     Wrap(
                       spacing: 6,
                       runSpacing: 6,
                       children: [
                         _DialogAction(
-                          label: pcT('My Photos'),
-                          icon: Icons.photo_library_outlined,
-                          onTap: _picking || _capturingLive ? null : () => unawaited(_pickFromLibrary()),
+                          label: pcT('Camera'),
+                          icon: Icons.photo_camera_rounded,
+                          onTap: _picking ? null : () => unawaited(_pickWithCamera()),
                         ),
                         _DialogAction(
-                          label: _capturingLive ? pcT('Recording Live Photo…') : pcT('Capture Live Photo'),
-                          icon: Icons.motion_photos_on_rounded,
-                          onTap: _picking || _capturingLive ? null : () => unawaited(_pickLive()),
+                          label: pcT('My Photos'),
+                          icon: Icons.photo_library_outlined,
+                          onTap: _picking ? null : () => unawaited(_pickFromLibrary()),
                         ),
                       ],
                     ),
