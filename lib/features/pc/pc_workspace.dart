@@ -834,39 +834,57 @@ class _PcWorkspaceState extends State<PcWorkspace> {
     try {
       final picked = await pickOriginalPhotosDetailed(limit: 24);
       if (!mounted) return;
-      if (picked.photos.isEmpty) {
-        if (picked.failedRaw.isNotEmpty) {
-          final extra = picked.failedRaw.length > 1 ? ' +${picked.failedRaw.length - 1}' : '';
-          _showToast('${pcT('This RAW has no embedded preview')}: ${picked.failedRaw.first}$extra');
-        }
-        return;
-      }
-      final first = picked.photos.first;
-      var idx = _catalog.indexWhere(
-          (c) => !c.isSample && c.name == first.name && c.bytes.length == first.bytes.length);
-      if (idx < 0) idx = _catalog.indexWhere((c) => !c.isSample);
-      if (idx >= 0) {
-        if (idx == _index) {
-          unawaited(_openPhoto());
-        } else {
-          setState(() => _index = idx);
-          unawaited(_openPhoto());
-        }
-      }
-      final lang = PcSettings.instance.language;
-      var msg = lang == 'sk'
-          ? 'Importované: ${picked.photos.length} · ${pcT('My Photos')}'
-          : lang == 'cs'
-              ? 'Importováno: ${picked.photos.length} · ${pcT('My Photos')}'
-              : 'Imported ${picked.photos.length} ${picked.photos.length == 1 ? 'photo' : 'photos'} · filed in My Photos';
-      if (picked.failedRaw.isNotEmpty) {
-        final extra = picked.failedRaw.length > 1 ? ' +${picked.failedRaw.length - 1}' : '';
-        msg = '$msg · ${pcT('RAW without preview skipped')}: ${picked.failedRaw.first}$extra';
-      }
-      _showToast(msg);
+      _handlePickedPhotos(picked);
     } finally {
       _importing = false;
     }
+  }
+
+  /// Android file-browser action for RAW / DNG files that a gallery picker
+  /// might hide; normal photo imports keep going through the device gallery.
+  Future<void> _importRawPhotos() async {
+    if (_importing || _dialogOpen || !canBrowseRawFiles) return;
+    _importing = true;
+    try {
+      final picked = await pickRawPhotosDetailed(limit: 24);
+      if (!mounted) return;
+      _handlePickedPhotos(picked);
+    } finally {
+      _importing = false;
+    }
+  }
+
+  void _handlePickedPhotos(PickedPhotos picked) {
+    if (picked.photos.isEmpty) {
+      if (picked.failedRaw.isNotEmpty) {
+        final extra = picked.failedRaw.length > 1 ? ' +${picked.failedRaw.length - 1}' : '';
+        _showToast('${pcT('This RAW has no embedded preview')}: ${picked.failedRaw.first}$extra');
+      }
+      return;
+    }
+    final first = picked.photos.first;
+    var idx = _catalog.indexWhere(
+        (c) => !c.isSample && c.name == first.name && c.bytes.length == first.bytes.length);
+    if (idx < 0) idx = _catalog.indexWhere((c) => !c.isSample);
+    if (idx >= 0) {
+      if (idx == _index) {
+        unawaited(_openPhoto());
+      } else {
+        setState(() => _index = idx);
+        unawaited(_openPhoto());
+      }
+    }
+    final lang = PcSettings.instance.language;
+    var msg = lang == 'sk'
+        ? 'Importované: ${picked.photos.length} · ${pcT('My Photos')}'
+        : lang == 'cs'
+            ? 'Importováno: ${picked.photos.length} · ${pcT('My Photos')}'
+            : 'Imported ${picked.photos.length} ${picked.photos.length == 1 ? 'photo' : 'photos'} · filed in My Photos';
+    if (picked.failedRaw.isNotEmpty) {
+      final extra = picked.failedRaw.length > 1 ? ' +${picked.failedRaw.length - 1}' : '';
+      msg = '$msg · ${pcT('RAW without preview skipped')}: ${picked.failedRaw.first}$extra';
+    }
+    _showToast(msg);
   }
 
   /// Opens the in-app camera viewfinder (phones only). The user can shoot a
@@ -3191,6 +3209,12 @@ class _PcWorkspaceState extends State<PcWorkspace> {
         shortcut: 'Ctrl+O',
         onTap: _importing ? null : () => unawaited(_importPhotos()),
       ),
+      if (canBrowseRawFiles)
+        PcMenuEntry(
+          label: 'RAW / DNG…',
+          icon: Icons.raw_on_rounded,
+          onTap: _importing ? null : () => unawaited(_importRawPhotos()),
+        ),
       if (inAppCameraSupported)
         PcMenuEntry(
           label: 'Camera…',
@@ -3414,6 +3438,15 @@ class _PcWorkspaceState extends State<PcWorkspace> {
             tooltip: 'Import photos (Ctrl+O)',
             onTap: _importing ? null : () => unawaited(_importPhotos()),
           ),
+          if (canBrowseRawFiles) ...[
+            const SizedBox(width: 6),
+            _BarAction(
+              label: 'RAW / DNG',
+              icon: Icons.raw_on_rounded,
+              tooltip: pcT('RAW / DNG…'),
+              onTap: _importing ? null : () => unawaited(_importRawPhotos()),
+            ),
+          ],
           const SizedBox(width: 6),
           _BarAction(
             label: 'Before',
@@ -3525,6 +3558,29 @@ class _PcWorkspaceState extends State<PcWorkspace> {
                     height: 26,
                     child: Icon(
                       Icons.photo_camera_outlined,
+                      size: 15,
+                      color: hover ? PcColors.accentHi : PcColors.textDim,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
+          if (canBrowseRawFiles) ...[
+            const SizedBox(width: 2),
+            Tooltip(
+              message: pcT('RAW / DNG…'),
+              child: PcHover(
+                cursor: SystemMouseCursors.click,
+                builder: (context, hover) => GestureDetector(
+                  key: const ValueKey<String>('pc-catalog-raw'),
+                  behavior: HitTestBehavior.opaque,
+                  onTap: _importing ? null : () => unawaited(_importRawPhotos()),
+                  child: SizedBox(
+                    width: 26,
+                    height: 26,
+                    child: Icon(
+                      Icons.raw_on_rounded,
                       size: 15,
                       color: hover ? PcColors.accentHi : PcColors.textDim,
                     ),

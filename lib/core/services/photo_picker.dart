@@ -16,6 +16,10 @@ class PickedPhotos {
   const PickedPhotos({this.photos = const [], this.failedRaw = const []});
 }
 
+/// True on Android where Zora shows a separate "RAW / DNG…" file-browser
+/// action next to the normal gallery picker.
+bool get canBrowseRawFiles => raw_pick.canBrowseRawFiles;
+
 /// Gives a RAW file picked under a wrong extension (gallery pickers sometimes
 /// rename DNGs to `.jpg`) its real RAW extension for display in My Photos.
 String _rawNameFor(String name, String format) {
@@ -28,23 +32,12 @@ String _rawNameFor(String name, String format) {
 /// Every imported photo is automatically saved to the in-app library so it
 /// can be reused in any other tool without uploading it again.
 Future<PhotoData?> pickSinglePhoto({bool camera = false, bool saveToLibrary = true}) async {
-  if (!camera && raw_pick.useSystemFilePicker) {
-    // Android: the system document picker can select DNG/RAW files, while the
-    // gallery picker may hide them or recompress them as JPEG.
-    try {
-      final refs = await raw_pick.pickPhotoFiles(limit: 1);
-      if (refs != null) {
-        final picked = await _ingestFiles(refs, limit: 1, saveToLibrary: saveToLibrary);
-        return picked.photos.isEmpty ? null : picked.photos.first;
-      }
-    } catch (_) {}
-  }
   try {
     final picker = ImagePicker();
+    // No maxWidth / imageQuality here: native resizing cannot decode a RAW
+    // file and would fail or drop DNG photos coming from the gallery.
     final x = await picker.pickImage(
       source: camera ? ImageSource.camera : ImageSource.gallery,
-      maxWidth: 3200,
-      imageQuality: 92,
     );
     if (x == null) return null;
     var bytes = await x.readAsBytes();
@@ -86,16 +79,20 @@ Future<List<PhotoData>> pickOriginalPhotos({int limit = 30}) async {
 /// Same as [pickOriginalPhotos] but also reports RAW files that could not be
 /// opened (no embedded preview), so the UI can tell the user which ones.
 Future<PickedPhotos> pickOriginalPhotosDetailed({int limit = 30}) async {
-  List<PickedFileRef>? refs;
-  try {
-    refs = await raw_pick.pickPhotoFiles(limit: limit);
-  } catch (_) {
-    refs = null;
-  }
-  if (refs != null) {
+  // Web / Electron: the browser file dialog accepts RAW extensions too.
+  if (raw_pick.useFileDialogForAllImports) {
+    List<PickedFileRef>? refs;
+    try {
+      refs = await raw_pick.pickPhotoFiles(limit: limit);
+    } catch (_) {
+      refs = null;
+    }
+    if (refs == null) return const PickedPhotos();
     return _ingestFiles(refs, limit: limit);
   }
-  // Native mobile fallback (and platforms without a custom file input).
+  // Android, iOS and desktop: the normal device gallery / photo picker. No
+  // maxWidth / imageQuality here, so RAW/DNG files are not recompressed or
+  // rejected by a native resize step.
   try {
     final files = await ImagePicker().pickMultiImage();
     final wrapped = <PickedFileRef>[
@@ -109,6 +106,33 @@ Future<PickedPhotos> pickOriginalPhotosDetailed({int limit = 30}) async {
   } catch (_) {
     return const PickedPhotos();
   }
+}
+
+/// Opens the explicit Android RAW / DNG file browser (not the gallery) and
+/// imports the selected RAW files. Used by the "RAW / DNG…" action so phone RAW
+/// photos can always be selected even when a gallery picker would hide them.
+Future<PickedPhotos> pickRawPhotosDetailed({int limit = 24}) async {
+  List<PickedFileRef>? refs;
+  try {
+    refs = await raw_pick.pickRawPhotoFiles(limit: limit);
+  } catch (_) {
+    refs = null;
+  }
+  if (refs == null) return const PickedPhotos();
+  return _ingestFiles(refs, limit: limit);
+}
+
+/// Picks one RAW / DNG file through the Android file browser.
+Future<PhotoData?> pickSingleRawPhoto({bool saveToLibrary = true}) async {
+  List<PickedFileRef>? refs;
+  try {
+    refs = await raw_pick.pickRawPhotoFiles(limit: 1);
+  } catch (_) {
+    refs = null;
+  }
+  if (refs == null || refs.isEmpty) return null;
+  final picked = await _ingestFiles(refs, limit: 1, saveToLibrary: saveToLibrary);
+  return picked.photos.isEmpty ? null : picked.photos.first;
 }
 
 Future<PickedPhotos> _ingestFiles(
@@ -157,18 +181,10 @@ Future<PickedPhotos> _ingestFiles(
 
 /// Pick multiple photos (up to [limit]); each one is saved to the library.
 Future<List<PhotoData>> pickMultiplePhotos({int limit = 20}) async {
-  if (raw_pick.useSystemFilePicker) {
-    try {
-      final refs = await raw_pick.pickPhotoFiles(limit: limit);
-      if (refs != null) {
-        final picked = await _ingestFiles(refs, limit: limit);
-        return picked.photos;
-      }
-    } catch (_) {}
-  }
   try {
     final picker = ImagePicker();
-    final files = await picker.pickMultiImage(maxWidth: 2400, imageQuality: 90);
+    // Keep the full quality original (no native resizing, which fails on RAW).
+    final files = await picker.pickMultiImage();
     final out = <PhotoData>[];
     for (final f in files.take(limit)) {
       var bytes = await f.readAsBytes();

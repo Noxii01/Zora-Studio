@@ -432,8 +432,11 @@ const Map<String, String> _sk = {
       'Otváraj aj RAW súbory z fotoaparátu (CR2, CR3, NEF, ARW, DNG, RAF…).',
   'Masking in the right panel brightens a sky or paints local light.':
       'Maskovanie v pravom paneli presvetlí oblohu alebo namaľuje lokálne svetlo.',
-  'JPEG, PNG, WebP and camera RAW (CR2, CR3, NEF, ARW, DNG, RAF…) are supported. RAW files open from their embedded camera preview.':
-      'Podporované sú JPEG, PNG, WebP a fotoaparátové RAW (CR2, CR3, NEF, ARW, DNG, RAF…). RAW súbory sa otvárajú z vloženého náhľadu fotoaparátu.',
+  'JPEG, PNG, WebP and camera RAW (CR2, CR3, NEF, ARW, DNG, RAF…) are supported. Pick photos from your gallery, or use RAW / DNG… to browse RAW files on Android. RAW files open from the preview inside the file.':
+      'Podporované sú JPEG, PNG, WebP a fotoaparátové RAW (CR2, CR3, NEF, ARW, DNG, RAF…). Fotky vyberieš z galérie alebo pre RAW súbory použi tlačidlo RAW / DNG… (Android). RAW sa otvára z náhľadu uloženého priamo v súbore.',
+  'RAW / DNG…': 'RAW / DNG…',
+  'RAW files are opened from the preview stored inside the file — no template or preset is needed. If a RAW has no preview, choose another photo.':
+      'RAW sa otvára z náhľadu uloženého priamo v súbore — nepotrebuješ žiadnu predlohu ani predvoľbu. Ak RAW náhľad nemá, vyber inú fotku.',
   'RAW file · edited from the embedded camera preview':
       'RAW súbor · upravované z vloženého náhľadu fotoaparátu',
   'This RAW has no embedded preview': 'Tento RAW nemá vložený náhľad',
@@ -942,8 +945,11 @@ const Map<String, String> _cs = {
       'Otevírej i RAW soubory z fotoaparátu (CR2, CR3, NEF, ARW, DNG, RAF…).',
   'Masking in the right panel brightens a sky or paints local light.':
       'Maskování v pravém panelu prosvětlí oblohu nebo namaluje lokální světlo.',
-  'JPEG, PNG, WebP and camera RAW (CR2, CR3, NEF, ARW, DNG, RAF…) are supported. RAW files open from their embedded camera preview.':
-      'Podporované jsou JPEG, PNG, WebP a fotoaparátové RAW (CR2, CR3, NEF, ARW, DNG, RAF…). RAW soubory se otevírají z vloženého náhledu fotoaparátu.',
+  'JPEG, PNG, WebP and camera RAW (CR2, CR3, NEF, ARW, DNG, RAF…) are supported. Pick photos from your gallery, or use RAW / DNG… to browse RAW files on Android. RAW files open from the preview inside the file.':
+      'Podporované jsou JPEG, PNG, WebP a fotoaparátové RAW (CR2, CR3, NEF, ARW, DNG, RAF…). Fotky vybereš z galerie nebo pro RAW soubory použij tlačítko RAW / DNG… (Android). RAW se otevírá z náhledu uloženého přímo v souboru.',
+  'RAW / DNG…': 'RAW / DNG…',
+  'RAW files are opened from the preview stored inside the file — no template or preset is needed. If a RAW has no preview, choose another photo.':
+      'RAW se otevírá z náhledu uloženého přímo v souboru — nepotřebuješ žádnou šablonu ani předvolbu. Pokud RAW náhled nemá, vyber jinou fotku.',
   'RAW file · edited from the embedded camera preview':
       'RAW soubor · upravováno z vloženého náhledu fotoaparátu',
   'This RAW has no embedded preview': 'Tento RAW nemá vložený náhled',

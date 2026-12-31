@@ -6,20 +6,26 @@ import 'picked_file_ref.dart';
 
 const MethodChannel _channel = MethodChannel('zora/files');
 
-/// True on Android, where Zora uses the system document picker (SAF) so camera
-/// RAW files such as DNG can always be selected from any folder. The gallery
-/// photo picker can hide RAW files or rename them to `.jpg`, which made phone
-/// DNG photos impossible to open.
-bool get useSystemFilePicker => Platform.isAndroid;
+/// True on Android, where Zora offers a separate RAW / DNG file browser for
+/// camera RAW files. The normal photo buttons keep opening the device gallery.
+bool get canBrowseRawFiles => Platform.isAndroid;
 
-/// Opens the Android document picker and returns the selected files lazily.
-/// Returns null on other platforms (and when the native channel is missing)
-/// so callers fall back to `image_picker`.
-Future<List<PickedFileRef>?> pickPhotoFiles({required int limit}) async {
+/// True when the platform has no native gallery picker and every import goes
+/// through the custom browser file input (Web / Electron desktop).
+const bool useFileDialogForAllImports = false;
+
+/// Opens the Android system file browser for RAW / DNG files. This is an
+/// explicit extra action next to the normal gallery picker, so photos still
+/// open in the familiar gallery while RAW files can always be selected from any
+/// folder (including files the gallery picker hides).
+///
+/// Returns null on other platforms (and when the native channel is missing).
+Future<List<PickedFileRef>?> pickRawPhotoFiles({required int limit}) async {
   if (!Platform.isAndroid) return null;
   try {
     final raw = await _channel.invokeMethod<List<dynamic>>('pickFiles', {
       'limit': limit,
+      'rawOnly': true,
     });
     if (raw == null) return null;
     final out = <PickedFileRef>[];
@@ -51,3 +57,7 @@ Future<List<PickedFileRef>?> pickPhotoFiles({required int limit}) async {
     return null;
   }
 }
+
+/// Kept for callers that need the generic file-browser entry point.
+Future<List<PickedFileRef>?> pickPhotoFiles({required int limit}) =>
+    pickRawPhotoFiles(limit: limit);

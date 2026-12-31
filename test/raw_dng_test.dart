@@ -192,7 +192,145 @@ void main() {
       final jpeg = Uint8List.fromList(img.encodeJpg(img.Image(width: 8, height: 8)));
       expect(looksLikeRawBytes(jpeg), isFalse);
     });
+
+    test('skips lossless JPEG (SOF3) raw CFA planes and picks the JPEG preview', () {
+      final w = _Tiff(le: true);
+      final lossless = _losslessJpeg();
+      final preview = Uint8List.fromList(img.encodeJpg(
+        _solidImage(24, 16, 210, 40, 30),
+        quality: 88,
+      ));
+      final ifd0 = _writeIfd(w, [
+        _TiffTag.long(0x00FE, [0]),
+        _TiffTag.long(0x0100, [4096]),
+        _TiffTag.long(0x0101, [4096]),
+        _TiffTag.short(0x0103, [7]), // DNG lossless JPEG raw data
+        _TiffTag.short(0x0106, [32803]), // CFA
+        _TiffTag.short(0x0115, [1]),
+        _TiffTag.short(0x0102, [16]),
+        _TiffTag.long(0x0111, [0]),
+        _TiffTag.long(0x0117, [lossless.length]),
+        _TiffTag.byte(0xC612, [1, 4, 0, 0]),
+        _TiffTag.long(0x014A, [0]),
+      ]);
+      final sub = _writeIfd(w, [
+        _TiffTag.long(0x00FE, [1]),
+        _TiffTag.long(0x0100, [24]),
+        _TiffTag.long(0x0101, [16]),
+        _TiffTag.short(0x0103, [7]),
+        _TiffTag.short(0x0106, [2]),
+        _TiffTag.long(0x0111, [0]),
+      ]);
+      w.patchU32(ifd0.field(0x014A), sub.start);
+      w.align2();
+      w.patchU32(ifd0.field(0x0111), w.pos);
+      w.raw(lossless);
+      w.align2();
+      w.patchU32(sub.field(0x0111), w.pos);
+      w.raw(preview);
+      final dng = w.toBytes();
+
+      final result = extractRawPreview(dng, name: 'IMG_0001.DNG');
+      expect(result.jpeg, preview);
+      expect(result.info.format, 'DNG');
+      expect(result.info.width, 24);
+      expect(result.info.height, 16);
+    });
+
+    test('reads IFD0 EXIF, UniqueCameraModel and orientation without StripByteCounts', () {
+      final w = _Tiff(le: true);
+      const pw = 30;
+      const ph = 20;
+      final ifd0 = _writeIfd(w, [
+        _TiffTag.long(0x00FE, [0]),
+        _TiffTag.long(0x0100, [pw]),
+        _TiffTag.long(0x0101, [ph]),
+        _TiffTag.short(0x0102, [8, 8, 8]),
+        _TiffTag.short(0x0103, [1]), // uncompressed RGB
+        _TiffTag.short(0x0106, [2]),
+        _TiffTag.short(0x0112, [6]), // rotate 90° CW
+        _TiffTag.ascii(0x010F, 'Xiaomi'),
+        _TiffTag.ascii(0x0110, ''),
+        _TiffTag.ascii(0xC614, 'Xiaomi 15 Ultra'), // DNG UniqueCameraModel
+        _TiffTag.short(0x0115, [3]),
+        _TiffTag.short(0x0116, [ph]),
+        _TiffTag.long(0x0111, [0]),
+        _TiffTag.rational(0x829A, [1, 60]), // ExposureTime in IFD0
+        _TiffTag.rational(0x829D, [28, 10]), // FNumber in IFD0
+        _TiffTag.short(0x8827, [200]), // ISO in IFD0
+        _TiffTag.byte(0xC612, [1, 6, 0, 0]),
+      ]);
+      w.align2();
+      w.patchU32(ifd0.field(0x0111), w.pos);
+      for (var y = 0; y < ph; y++) {
+        for (var x = 0; x < pw; x++) {
+          final red = x < pw ~/ 2;
+          w.raw(red ? [220, 30, 30] : [30, 30, 220]);
+        }
+      }
+      final dng = w.toBytes();
+
+      final result = extractRawPreview(dng, name: 'PXL_20261231.dng');
+      expect(result.info.camera, 'Xiaomi 15 Ultra');
+      expect(result.info.iso, 'ISO 200');
+      expect(result.info.shutter, '1/60 s');
+      expect(result.info.aperture, 'f/2.8');
+      expect(result.info.width, ph);
+      expect(result.info.height, pw);
+      final decoded = img.decodeJpg(result.jpeg)!;
+      expect(decoded.width, ph);
+      expect(decoded.height, pw);
+      // Orientation 6 puts the left red half at the top.
+      expect(decoded.getPixel(10, 2).r, greaterThan(decoded.getPixel(10, 2).b + 100));
+      expect(decoded.getPixel(10, pw - 3).b, greaterThan(decoded.getPixel(10, pw - 3).r + 100));
+    });
+
+    test('decodes a JPEG strip with Compression=7 and no StripByteCounts', () {
+      final w = _Tiff(le: true);
+      const pw = 22;
+      const ph = 14;
+      final preview = Uint8List.fromList(img.encodeJpg(
+        _solidImage(pw, ph, 40, 180, 90),
+        quality: 85,
+      ));
+      final ifd0 = _writeIfd(w, [
+        _TiffTag.long(0x0100, [pw]),
+        _TiffTag.long(0x0101, [ph]),
+        _TiffTag.short(0x0103, [7]),
+        _TiffTag.short(0x0106, [2]),
+        _TiffTag.long(0x0111, [0]),
+        _TiffTag.byte(0xC612, [1, 4, 0, 0]),
+      ]);
+      w.align2();
+      w.patchU32(ifd0.field(0x0111), w.pos);
+      w.raw(preview);
+      final result = extractRawPreview(w.toBytes(), name: 'strip.DNG');
+      expect(result.jpeg, preview);
+      expect(result.info.width, pw);
+      expect(result.info.height, ph);
+    });
   });
+}
+
+img.Image _solidImage(int w, int h, int r, int g, int b) {
+  final im = img.Image(width: w, height: h);
+  for (var y = 0; y < h; y++) {
+    for (var x = 0; x < w; x++) {
+      im.setPixelRgb(x, y, r, g, b);
+    }
+  }
+  return im;
+}
+
+/// Minimal lossless JPEG (SOF3) container as used by DNG for raw CFA planes.
+Uint8List _losslessJpeg() {
+  return Uint8List.fromList([
+    0xFF, 0xD8,
+    0xFF, 0xC3, 0x00, 0x0B, 0x08, 0x10, 0x00, 0x10, 0x00, 0x01, 0x01, 0x11, 0x00,
+    0xFF, 0xDA, 0x00, 0x06, 0x01, 0x01, 0x00, 0x00, 0x3F, 0x00,
+    ...List<int>.filled(256, 0x7F),
+    0xFF, 0xD9,
+  ]);
 }
 
 class _IfdResult {

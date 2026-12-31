@@ -60,7 +60,7 @@ class PcUpdates extends ChangeNotifier {
   static final PcUpdates instance = PcUpdates._();
 
   static const Duration pollInterval = Duration(milliseconds: 400);
-  static const String fallbackVersion = '1.1.9';
+  static const String fallbackVersion = '1.1.10';
 
   Timer? _poll;
   PcUpdateState _state = const PcUpdateState();

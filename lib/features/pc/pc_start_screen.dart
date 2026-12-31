@@ -1470,23 +1470,41 @@ class _PcNewProjectDialogState extends State<PcNewProjectDialog> {
     try {
       final picked = await pickOriginalPhotosDetailed(limit: 24);
       if (!mounted) return;
-      setState(() {
-        if (picked.photos.isNotEmpty) {
-          for (final p in picked.photos) {
-            final dup = _photos.any((e) => e.name == p.name && e.bytes.length == p.bytes.length);
-            if (!dup) _photos.add(p);
-          }
-        }
-        if (picked.failedRaw.isEmpty) {
-          _warn = null;
-        } else {
-          final extra = picked.failedRaw.length > 1 ? ' +${picked.failedRaw.length - 1}' : '';
-          _warn = '${pcT('This RAW has no embedded preview')}: ${picked.failedRaw.first}$extra';
-        }
-      });
+      _addPicked(picked);
     } finally {
       if (mounted) setState(() => _picking = false);
     }
+  }
+
+  /// Separate Android file-browser action for phone RAW / DNG files that the
+  /// normal gallery picker may hide. The gallery stays the default for photos.
+  Future<void> _pickRaw() async {
+    if (_picking || !canBrowseRawFiles) return;
+    setState(() => _picking = true);
+    try {
+      final picked = await pickRawPhotosDetailed(limit: 24);
+      if (!mounted) return;
+      _addPicked(picked);
+    } finally {
+      if (mounted) setState(() => _picking = false);
+    }
+  }
+
+  void _addPicked(PickedPhotos picked) {
+    setState(() {
+      if (picked.photos.isNotEmpty) {
+        for (final p in picked.photos) {
+          final dup = _photos.any((e) => e.name == p.name && e.bytes.length == p.bytes.length);
+          if (!dup) _photos.add(p);
+        }
+      }
+      if (picked.failedRaw.isEmpty) {
+        _warn = null;
+      } else {
+        final extra = picked.failedRaw.length > 1 ? ' +${picked.failedRaw.length - 1}' : '';
+        _warn = '${pcT('This RAW has no embedded preview')}: ${picked.failedRaw.first}$extra';
+      }
+    });
   }
 
   void _setShowSamples(bool value) {
@@ -1648,6 +1666,14 @@ class _PcNewProjectDialogState extends State<PcNewProjectDialog> {
                         icon: Icons.add_photo_alternate_outlined,
                         onTap: _picking ? null : () => unawaited(_pick()),
                       ),
+                      if (canBrowseRawFiles) ...[
+                        const SizedBox(width: 6),
+                        _DialogAction(
+                          label: pcT('RAW / DNG…'),
+                          icon: Icons.raw_on_rounded,
+                          onTap: _picking ? null : () => unawaited(_pickRaw()),
+                        ),
+                      ],
                     ],
                   ),
                   const SizedBox(height: 8),
@@ -1678,7 +1704,7 @@ class _PcNewProjectDialogState extends State<PcNewProjectDialog> {
                                     ),
                                     const SizedBox(height: 6),
                                     Text(
-                                      pcT('JPEG, PNG, WebP and camera RAW (CR2, CR3, NEF, ARW, DNG, RAF…) are supported. RAW files open from their embedded camera preview.'),
+                                      pcT('JPEG, PNG, WebP and camera RAW (CR2, CR3, NEF, ARW, DNG, RAF…) are supported. Pick photos from your gallery, or use RAW / DNG… to browse RAW files on Android. RAW files open from the preview inside the file.'),
                                       textAlign: TextAlign.center,
                                       style: const TextStyle(fontSize: 10.2, height: 1.4, color: PcColors.faint),
                                     ),
@@ -1800,9 +1826,19 @@ class _PcNewProjectDialogState extends State<PcNewProjectDialog> {
                           ),
                           const SizedBox(width: 6),
                           Expanded(
-                            child: Text(
-                              _warn!,
-                              style: const TextStyle(fontSize: 10.6, height: 1.4, color: PcColors.accentHi),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  _warn!,
+                                  style: const TextStyle(fontSize: 10.6, height: 1.4, color: PcColors.accentHi),
+                                ),
+                                const SizedBox(height: 3),
+                                Text(
+                                  pcT('RAW files are opened from the preview stored inside the file — no template or preset is needed. If a RAW has no preview, choose another photo.'),
+                                  style: const TextStyle(fontSize: 10, height: 1.35, color: PcColors.muted),
+                                ),
+                              ],
                             ),
                           ),
                         ],

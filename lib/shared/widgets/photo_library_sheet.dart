@@ -60,6 +60,21 @@ class _PhotoLibrarySheetState extends State<_PhotoLibrarySheet> {
     if (p != null) Navigator.of(context).pop(p);
   }
 
+  Future<void> _importRaw() async {
+    if (_busy || !canBrowseRawFiles) return;
+    setState(() {
+      _busy = true;
+      _busyLabel = 'Opening RAW files…';
+    });
+    final p = await pickSingleRawPhoto();
+    if (!mounted) return;
+    setState(() {
+      _busy = false;
+      _busyLabel = '';
+    });
+    if (p != null) Navigator.of(context).pop(p);
+  }
+
   Future<void> _capture() async {
     if (_busy || !inAppCameraSupported) return;
     final captured = await showInAppCamera(context, initialMode: CameraMode.photo);
@@ -171,6 +186,16 @@ class _PhotoLibrarySheetState extends State<_PhotoLibrarySheet> {
                           ),
                       ],
                     ),
+                    if (canBrowseRawFiles) ...[
+                      const SizedBox(height: 8),
+                      GhostButton(
+                        label: 'RAW / DNG…',
+                        icon: Icons.raw_on_rounded,
+                        small: true,
+                        color: AppColors.amber,
+                        onPressed: _busy ? null : _importRaw,
+                      ),
+                    ],
                   ],
                   const SizedBox(height: 10),
                   if (!lib.loaded)

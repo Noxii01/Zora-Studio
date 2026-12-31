@@ -64,16 +64,22 @@ class MainActivity : FlutterActivity() {
             return
         }
         pendingPick = result
-        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+        // Regular "Choose photos…" buttons use the normal device gallery
+        // (image_picker). This file-browser action is the separate "RAW / DNG…"
+        // button; ACTION_GET_CONTENT with a chooser offers Gallery / Photos /
+        // Files, and "*/*" keeps DNG selectable no matter which MIME type
+        // (image/x-adobe-dng, image/dng, application/octet-stream, ...) the
+        // provider reports. Unsupported files are skipped on the Dart side.
+        val intent = Intent(Intent.ACTION_GET_CONTENT).apply {
             addCategory(Intent.CATEGORY_OPENABLE)
-            // "*/*" keeps DNG/RAW files selectable no matter which MIME type
-            // (image/x-adobe-dng, application/octet-stream, ...) the provider
-            // reports. Unsupported files are skipped on the Dart side.
             type = "*/*"
             putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
         }
         try {
-            startActivityForResult(intent, REQUEST_PICK_FILES)
+            startActivityForResult(
+                Intent.createChooser(intent, "Select RAW / DNG photo"),
+                REQUEST_PICK_FILES,
+            )
         } catch (e: Exception) {
             pendingPick = null
             result.error("unavailable", e.message ?: "No file picker available.", null)

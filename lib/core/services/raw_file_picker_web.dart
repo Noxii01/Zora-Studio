@@ -7,9 +7,16 @@ import 'package:web/web.dart' as web;
 import 'picked_file_ref.dart';
 import 'raw_decoder.dart';
 
-/// The Web / Electron build keeps using `image_picker` for its single-photo
-/// buttons; only multi-select imports go through the browser file dialog.
-const bool useSystemFilePicker = false;
+/// Web / Electron already opens the browser file dialog with a RAW-aware
+/// accept list for multi-select imports, so no separate RAW button is needed.
+const bool canBrowseRawFiles = false;
+
+/// The Web / Electron build uses the browser file dialog for multi-select
+/// imports; single-photo buttons keep using `image_picker`.
+const bool useFileDialogForAllImports = true;
+
+/// No separate RAW picker on Web: [pickPhotoFiles] already accepts RAW.
+Future<List<PickedFileRef>?> pickRawPhotoFiles({required int limit}) async => null;
 
 /// Opens the native file dialog on Web / Electron desktop with an `accept`
 /// list that also includes camera RAW extensions (CR2, CR3, NEF, ARW, DNG,

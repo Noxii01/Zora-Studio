@@ -86,13 +86,14 @@ bool looksLikeRawBytes(Uint8List bytes) {
   if (bytes.length > 12 && bytes[8] == 0x43 && bytes[9] == 0x52) return true; // CR2
   final ifd0 = tiff.ifds.first;
   // DNGVersion tag, CFA pattern or SubIFDs (NEF / ARW / DNG previews).
-  if (ifd0.entries.containsKey(0xC612) ||
-      ifd0.entries.containsKey(0x828E) ||
-      ifd0.entries.containsKey(0x014A)) {
+  if (ifd0.entries.containsKey(0xC612) || ifd0.entries.containsKey(0x828E)) {
     return true;
   }
-  final photo = tiff.firstInt(ifd0, 0x0106);
-  return photo == 32803 || photo == 34892;
+  for (final ifd in tiff.ifds) {
+    final photo = tiff.firstInt(ifd, 0x0106);
+    if (photo == 32803 || photo == 34892) return true;
+  }
+  return false;
 }
 
 /// Basic shooting information read from a RAW preview's EXIF block.
@@ -217,6 +218,12 @@ class _PreviewCandidate {
   });
 }
 
+bool _candidateBetter(_PreviewCandidate c, _PreviewCandidate? best) {
+  if (best == null) return true;
+  if (c.pixels != best.pixels) return c.pixels > best.pixels;
+  return c.bytes.length > best.bytes.length;
+}
+
 /// Finds the largest usable preview inside [bytes] (the camera's embedded
 /// JPEG or the uncompressed RGB preview of a phone DNG), returns it as JPEG
 /// bytes and reads its shooting data.
@@ -251,7 +258,7 @@ RawPreview extractRawPreview(Uint8List bytes, {String name = ''}) {
     for (final ifd in tiff.ifds) {
       final candidate = _previewFromIfd(bytes, tiff, ifd);
       if (candidate == null) continue;
-      if (best == null || candidate.pixels > best.pixels) best = candidate;
+      if (_candidateBetter(candidate, best)) best = candidate;
     }
   }
 
@@ -453,17 +460,21 @@ _PreviewCandidate? _previewFromIfd(Uint8List file, _TiffFile t, _TiffIfd ifd) {
   if (pixels > 60000000) return null;
   final comp = t.firstInt(ifd, 0x0103) ?? 1;
   final photo = t.firstInt(ifd, 0x0106) ?? -1;
-  final spp = t.firstInt(ifd, 0x0115) ?? 1;
-  final bits = t.ints(ifd, 0x0102) ?? const <int>[8];
+  final spp = t.firstInt(ifd, 0x0115) ?? (photo == 2 ? 3 : 1);
+  var bits = t.ints(ifd, 0x0102) ?? const <int>[];
+  if (bits.isEmpty) bits = List<int>.filled(spp, 8);
   final planar = t.firstInt(ifd, 0x011C) ?? 1;
   final subfile = t.firstInt(ifd, 0x00FE) ?? 0;
   if ((subfile & 4) != 0) return null; // transparency mask, not a preview
-  // Raw sensor planes (Bayer CFA / LinearRaw) need real RAW development; the
-  // display-ready preview is stored in a separate IFD.
-  if (photo == 32803 || photo == 34892) return null;
 
-  // JPEG preview: Compression=7 strip, or a JPEGInterchangeFormat thumbnail.
-  if (comp == 6 || comp == 7 || ifd.entries.containsKey(0x0201)) {
+  // JPEG preview: Compression 6/7, JPEGInterchangeFormat, or any standard
+  // JPEG stream inside the strip / tile data. The JPEG walker rejects lossless
+  // JPEG (SOF3), which is how DNG stores its raw CFA plane, so a raw plane is
+  // never mistaken for a preview.
+  if (comp == 6 ||
+      comp == 7 ||
+      ifd.entries.containsKey(0x0201) ||
+      ifd.entries.containsKey(0x0144)) {
     Uint8List? jpeg;
     final jOff = t.firstInt(ifd, 0x0201);
     final jLen = t.firstInt(ifd, 0x0202);
@@ -472,18 +483,49 @@ _PreviewCandidate? _previewFromIfd(Uint8List file, _TiffFile t, _TiffIfd ifd) {
     }
     if (jpeg == null) {
       final offs = t.ints(ifd, 0x0111);
-      final counts = t.ints(ifd, 0x0117);
-      if (offs != null && counts != null && offs.isNotEmpty && counts.isNotEmpty) {
+      if (offs != null && offs.isNotEmpty) {
+        final counts = _resolveStripCounts(
+          t,
+          ifd,
+          offs,
+          t.ints(ifd, 0x0117),
+          w,
+          h,
+          spp,
+          bits.first == 16 ? 2 : 1,
+          planar,
+        );
         final builder = BytesBuilder(copy: false);
-        final n = math.min(offs.length, counts.length);
-        for (var i = 0; i < n; i++) {
+        for (var i = 0; i < offs.length; i++) {
           final start = offs[i];
-          final len = counts[i];
+          final len = i < counts.length ? counts[i] : 0;
           if (start < 0 || len <= 0 || start >= file.length) continue;
           final end = math.min(file.length, start + len);
-          builder.add(Uint8List.sublistView(file, start, end));
+          final chunk = Uint8List.sublistView(file, start, end);
+          builder.add(chunk);
+          // Some writers put a complete JPEG in every strip / tile.
+          final single = _largestJpegIn(chunk);
+          if (single != null && _jpegBetter(single, jpeg)) jpeg = single;
+          if (builder.length > 96 * 1024 * 1024) break;
         }
-        if (builder.isNotEmpty) jpeg = _largestJpegIn(builder.toBytes());
+        if (builder.isNotEmpty) {
+          final joined = _largestJpegIn(builder.toBytes());
+          if (joined != null && _jpegBetter(joined, jpeg)) jpeg = joined;
+        }
+      }
+    }
+    if (jpeg == null) {
+      final tileOffs = t.ints(ifd, 0x0144);
+      final tileCounts = t.ints(ifd, 0x0145);
+      if (tileOffs != null && tileOffs.isNotEmpty) {
+        for (var i = 0; i < tileOffs.length; i++) {
+          final start = tileOffs[i];
+          final len = (tileCounts != null && i < tileCounts.length) ? tileCounts[i] : 0;
+          if (start < 0 || len <= 0 || start >= file.length) continue;
+          final chunk = Uint8List.sublistView(file, start, math.min(file.length, start + len));
+          final single = _largestJpegIn(chunk);
+          if (single != null && _jpegBetter(single, jpeg)) jpeg = single;
+        }
       }
     }
     if (jpeg != null) {
@@ -500,6 +542,10 @@ _PreviewCandidate? _previewFromIfd(Uint8List file, _TiffFile t, _TiffIfd ifd) {
     }
   }
 
+  // Raw sensor planes (Bayer CFA / LinearRaw) need real RAW development; the
+  // display-ready preview is stored in a separate IFD.
+  if (photo == 32803 || photo == 34892) return null;
+
   // Uncompressed RGB / grayscale preview (common in Android phone DNGs).
   if (comp == 1 && (photo == 2 || photo == 1)) {
     if (bits.isEmpty || !bits.every((b) => b == bits.first)) return null;
@@ -509,21 +555,22 @@ _PreviewCandidate? _previewFromIfd(Uint8List file, _TiffFile t, _TiffIfd ifd) {
     if (!validSpp || (planar != 1 && planar != 2)) return null;
     final rgb = _decodeUncompressedRgb(file, t, ifd, w, h, spp, bps, planar, photo);
     if (rgb == null) return null;
+    final oriented = _orientRgb(rgb, w, h, _orientationFor(t, ifd));
+    var ow = oriented.width;
+    var oh = oriented.height;
     var image = img.Image.fromBytes(
-      width: w,
-      height: h,
-      bytes: rgb.buffer,
+      width: ow,
+      height: oh,
+      bytes: oriented.bytes.buffer,
       order: img.ChannelOrder.rgb,
       numChannels: 3,
     );
-    final longEdge = math.max(w, h);
+    final longEdge = math.max(ow, oh);
     if (longEdge > 4096) {
       final scale = 4096 / longEdge;
-      image = img.copyResize(
-        image,
-        width: math.max(1, (w * scale).round()),
-        height: math.max(1, (h * scale).round()),
-      );
+      ow = math.max(1, (ow * scale).round());
+      oh = math.max(1, (oh * scale).round());
+      image = img.copyResize(image, width: ow, height: oh);
     }
     final jpeg = Uint8List.fromList(img.encodeJpg(image, quality: 92));
     return _PreviewCandidate(
@@ -534,6 +581,103 @@ _PreviewCandidate? _previewFromIfd(Uint8List file, _TiffFile t, _TiffIfd ifd) {
     );
   }
   return null;
+}
+
+bool _jpegBetter(Uint8List candidate, Uint8List? current) {
+  if (current == null) return true;
+  final cm = _readJpegMeta(candidate);
+  final om = _readJpegMeta(current);
+  final cp = (cm.width ?? 0) * (cm.height ?? 0);
+  final op = (om.width ?? 0) * (om.height ?? 0);
+  if (cp != op) return cp > op;
+  return candidate.length > current.length;
+}
+
+int _orientationFor(_TiffFile t, _TiffIfd ifd) {
+  final own = t.firstInt(ifd, 0x0112);
+  if (own != null && own >= 1 && own <= 8) return own;
+  final first = t.firstInt(t.ifds.first, 0x0112); // IFD0 orientation
+  return (first != null && first >= 1 && first <= 8) ? first : 1;
+}
+
+/// Applies the TIFF orientation tag (1-8) to packed RGB pixels.
+({Uint8List bytes, int width, int height}) _orientRgb(Uint8List rgb, int w, int h, int orientation) {
+  if (orientation <= 1 || orientation > 8) return (bytes: rgb, width: w, height: h);
+  final swap = orientation >= 5;
+  final ow = swap ? h : w;
+  final oh = swap ? w : h;
+  final out = Uint8List(ow * oh * 3);
+  for (var y = 0; y < h; y++) {
+    for (var x = 0; x < w; x++) {
+      final int dx;
+      final int dy;
+      switch (orientation) {
+        case 2:
+          dx = w - 1 - x;
+          dy = y;
+        case 3:
+          dx = w - 1 - x;
+          dy = h - 1 - y;
+        case 4:
+          dx = x;
+          dy = h - 1 - y;
+        case 5:
+          dx = y;
+          dy = x;
+        case 6:
+          dx = h - 1 - y;
+          dy = x;
+        case 7:
+          dx = h - 1 - y;
+          dy = w - 1 - x;
+        case 8:
+          dx = y;
+          dy = w - 1 - x;
+        default:
+          dx = x;
+          dy = y;
+      }
+      final s = (y * w + x) * 3;
+      final d = (dy * ow + dx) * 3;
+      out[d] = rgb[s];
+      out[d + 1] = rgb[s + 1];
+      out[d + 2] = rgb[s + 2];
+    }
+  }
+  return (bytes: out, width: ow, height: oh);
+}
+
+List<int> _resolveStripCounts(
+  _TiffFile t,
+  _TiffIfd ifd,
+  List<int> offsets,
+  List<int>? counts,
+  int w,
+  int h,
+  int spp,
+  int bps,
+  int planar,
+) {
+  final rowsPerStripRaw = t.firstInt(ifd, 0x0116) ?? h;
+  final rowsPerStrip = rowsPerStripRaw <= 0 ? h : rowsPerStripRaw;
+  final rowBytes = planar == 2 ? w * bps : w * spp * bps;
+  final stripsPerPlane = (h + rowsPerStrip - 1) ~/ rowsPerStrip;
+  final out = List<int>.filled(offsets.length, 0);
+  for (var i = 0; i < offsets.length; i++) {
+    var c = (counts != null && i < counts.length) ? counts[i] : 0;
+    if (c <= 0) {
+      int rows;
+      if (planar == 2 && stripsPerPlane > 0) {
+        rows = math.min(rowsPerStrip, h - (i % stripsPerPlane) * rowsPerStrip);
+      } else {
+        rows = math.min(rowsPerStrip, h - i * rowsPerStrip);
+      }
+      if (rows <= 0) rows = rowsPerStrip;
+      c = rows * rowBytes;
+    }
+    out[i] = c;
+  }
+  return out;
 }
 
 Uint8List? _decodeUncompressedRgb(
@@ -581,8 +725,8 @@ Uint8List? _decodeUncompressedRgb(
   }
 
   final offsets = t.ints(ifd, 0x0111);
-  final counts = t.ints(ifd, 0x0117);
-  if (offsets != null && counts != null && offsets.isNotEmpty && counts.length >= offsets.length) {
+  if (offsets != null && offsets.isNotEmpty) {
+    final counts = _resolveStripCounts(t, ifd, offsets, t.ints(ifd, 0x0117), w, h, spp, bps, planar);
     final rowsPerStripRaw = t.firstInt(ifd, 0x0116) ?? h;
     final rowsPerStrip = rowsPerStripRaw <= 0 ? h : rowsPerStripRaw;
     if (planar == 1) {
@@ -604,36 +748,52 @@ Uint8List? _decodeUncompressedRgb(
         final data = dataAt(offsets[s], counts[s]);
         if (data == null) continue;
         final rows = math.min(rowsPerStrip, h - rowStart);
-        copyStrip(data, rowStart, rows, plane, w);
+        if (rows > 0) copyStrip(data, rowStart, rows, plane, w);
       }
     }
   } else {
-    // Tiled preview.
+    // Tiled preview (chunky or planar).
     final tileOffsets = t.ints(ifd, 0x0144);
     final tileCounts = t.ints(ifd, 0x0145);
     final tw = t.firstInt(ifd, 0x0142) ?? 0;
     final th = t.firstInt(ifd, 0x0143) ?? 0;
-    if (tileOffsets == null || tileCounts == null || tw <= 0 || th <= 0 || planar != 1) {
-      return null;
-    }
+    if (tileOffsets == null || tileOffsets.isEmpty || tw <= 0 || th <= 0) return null;
     final across = (w + tw - 1) ~/ tw;
-    final totalTiles = across * ((h + th - 1) ~/ th);
-    final tileRowBytes = tw * spp * bps;
+    final down = (h + th - 1) ~/ th;
+    final totalTiles = across * down;
+    final tileRowBytes = planar == 2 ? tw * bps : tw * spp * bps;
     final dstRowBytes = w * spp * bps;
-    final n = math.min(totalTiles, math.min(tileOffsets.length, tileCounts.length));
+    final n = math.min(totalTiles * (planar == 2 ? spp : 1), tileOffsets.length);
     for (var ti = 0; ti < n; ti++) {
-      final data = dataAt(tileOffsets[ti], tileCounts[ti]);
+      final plane = planar == 2 ? ti ~/ totalTiles : -1;
+      final idx = planar == 2 ? ti % totalTiles : ti;
+      final len = (tileCounts != null && ti < tileCounts.length) ? tileCounts[ti] : 0;
+      final data = dataAt(tileOffsets[ti], len);
       if (data == null) continue;
-      final tx = (ti % across) * tw;
-      final ty = (ti ~/ across) * th;
+      final tx = (idx % across) * tw;
+      final ty = (idx ~/ across) * th;
       final cw = math.min(tw, w - tx);
       final ch = math.min(th, h - ty);
-      final copyBytes = cw * spp * bps;
+      if (cw <= 0 || ch <= 0) continue;
       for (var rr = 0; rr < ch; rr++) {
         final so = rr * tileRowBytes;
-        if (so + copyBytes > data.length) break;
-        final d = (ty + rr) * dstRowBytes + tx * spp * bps;
-        buf.setRange(d, d + copyBytes, data, so);
+        if (so >= data.length) break;
+        final rowBase = (ty + rr) * dstRowBytes;
+        if (plane < 0) {
+          final copyBytes = cw * spp * bps;
+          if (so + copyBytes > data.length) break;
+          final d = rowBase + tx * spp * bps;
+          buf.setRange(d, d + copyBytes, data, so);
+        } else {
+          for (var x = 0; x < cw; x++) {
+            final d = rowBase + (tx + x) * spp * bps + plane * bps;
+            final s = so + x * bps;
+            if (s + bps > data.length) break;
+            for (var b = 0; b < bps; b++) {
+              buf[d + b] = data[s + b];
+            }
+          }
+        }
       }
     }
   }
@@ -678,6 +838,7 @@ class _JpegSpan {
 _JpegSpan? _findLargestJpeg(Uint8List b) {
   final n = b.length;
   _JpegSpan? best;
+  var bestArea = 0;
   var i = 0;
   while (i + 3 < n) {
     // Jump straight to the next 0xFF byte; compressed RAW data is dense, but
@@ -688,7 +849,13 @@ _JpegSpan? _findLargestJpeg(Uint8List b) {
       final end = _jpegEndAt(b, p);
       if (end != null) {
         final span = _JpegSpan(p, end);
-        if (best == null || span.length > best.length) best = span;
+        final area = _jpegArea(b, p, end);
+        if (best == null ||
+            area > bestArea ||
+            (area == bestArea && span.length > best.length)) {
+          best = span;
+          bestArea = area;
+        }
         i = end;
         continue;
       }
@@ -696,6 +863,37 @@ _JpegSpan? _findLargestJpeg(Uint8List b) {
     i = p + 1;
   }
   return best;
+}
+
+/// True for JPEG SOF markers that a normal image decoder (Flutter, package
+/// image) can decode. Lossless JPEG (SOF3, used by DNG raw CFA planes) and the
+/// arithmetic / hierarchical variants are deliberately excluded.
+bool _isPreviewSof(int marker) => marker == 0xC0 || marker == 0xC1 || marker == 0xC2;
+
+int _jpegArea(Uint8List b, int start, int end) {
+  var i = start + 2;
+  while (i + 4 <= end) {
+    if (b[i] != 0xFF) return 0;
+    while (i < end && b[i] == 0xFF) {
+      i++;
+    }
+    if (i >= end) return 0;
+    final marker = b[i];
+    i++;
+    if (marker == 0xD9 || marker == 0xDA) return 0;
+    if (marker == 0x00) return 0;
+    if (marker == 0xD8 || marker == 0x01 || (marker >= 0xD0 && marker <= 0xD7)) continue;
+    if (i + 2 > end) return 0;
+    final len = (b[i] << 8) | b[i + 1];
+    if (len < 2 || i + len > end) return 0;
+    if (_isPreviewSof(marker) && len >= 7) {
+      final h = (b[i + 3] << 8) | b[i + 4];
+      final w = (b[i + 5] << 8) | b[i + 6];
+      return w * h;
+    }
+    i += len;
+  }
+  return 0;
 }
 
 /// Walks the JPEG marker structure from [start] and returns the byte offset
@@ -724,6 +922,7 @@ int? _jpegEndAt(Uint8List b, int start) {
     final len = (b[i] << 8) | b[i + 1];
     if (len < 2 || i + len > n) return null;
     if (marker >= 0xC0 && marker <= 0xCF && marker != 0xC4 && marker != 0xC8 && marker != 0xCC) {
+      if (!_isPreviewSof(marker)) return null;
       sawSof = true;
     }
     if (marker == 0xDA) {
@@ -805,12 +1004,7 @@ _JpegMeta _readJpegMeta(Uint8List j) {
           j[seg + 4] == 0 &&
           j[seg + 5] == 0) {
         _readTiffExif(j, seg + 6, segEnd, m);
-      } else if (marker >= 0xC0 &&
-          marker <= 0xCF &&
-          marker != 0xC4 &&
-          marker != 0xC8 &&
-          marker != 0xCC &&
-          len >= 7) {
+      } else if (_isPreviewSof(marker) && len >= 7) {
         m.height ??= (j[seg + 1] << 8) | j[seg + 2];
         m.width ??= (j[seg + 3] << 8) | j[seg + 4];
       }
@@ -974,6 +1168,7 @@ void _readTiffExif(Uint8List b, int start, int end, _JpegMeta m) {
 
   final make = readAscii(ifd0[0x010F]);
   final model = readAscii(ifd0[0x0110]);
+  final uniqueModel = readAscii(ifd0[0xC614]); // DNG UniqueCameraModel
   if (model != null && model.isNotEmpty) {
     if (make != null && make.isNotEmpty) {
       final head = make.split(RegExp(r'\s+')).first.toLowerCase();
@@ -981,6 +1176,8 @@ void _readTiffExif(Uint8List b, int start, int end, _JpegMeta m) {
     } else {
       m.camera = model;
     }
+  } else if (uniqueModel != null && uniqueModel.isNotEmpty) {
+    m.camera = uniqueModel;
   } else if (make != null && make.isNotEmpty) {
     m.camera = make;
   }
@@ -988,22 +1185,26 @@ void _readTiffExif(Uint8List b, int start, int end, _JpegMeta m) {
   Map<int, _IfdEntry> exif = const {};
   final exifPtr = readInt(ifd0[0x8769]);
   if (exifPtr != null && exifPtr > 0) exif = readIfd(exifPtr);
+  // Some phone DNG writers leave the Exif IFD out and put exposure tags in
+  // IFD0; fall back to IFD0 for every missing value.
+  _IfdEntry? pick(int tag) => exif[tag] ?? ifd0[tag];
 
-  final exp = readRational(exif[0x829A]);
+  final exp = readRational(pick(0x829A));
   if (exp != null) m.shutter = _formatShutter(exp.num, exp.den);
-  final fnum = readNumber(exif[0x829D]);
+  final fnum = readNumber(pick(0x829D));
   if (fnum != null && fnum > 0) m.aperture = 'f/${_trimNumber(fnum)}';
   int? iso;
   for (final tag in [0x8827, 0x8833, 0x8832]) {
-    final v = readInt(exif[tag]);
+    final v = readInt(pick(tag));
     if (v != null && v > 0) {
       iso = v;
       break;
     }
   }
   m.iso = iso;
-  m.lens = readAscii(exif[0xA434]);
-  final focal = readNumber(exif[0x920A]);
+  final lens = readAscii(pick(0xA434));
+  if (lens != null && lens.isNotEmpty) m.lens = lens;
+  final focal = readNumber(pick(0x920A));
   if (focal != null && focal > 0) m.focalLength = '${_trimNumber(focal)} mm';
 }
 
