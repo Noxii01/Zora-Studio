@@ -16,10 +16,29 @@ class PickedPhotos {
   const PickedPhotos({this.photos = const [], this.failedRaw = const []});
 }
 
+/// Gives a RAW file picked under a wrong extension (gallery pickers sometimes
+/// rename DNGs to `.jpg`) its real RAW extension for display in My Photos.
+String _rawNameFor(String name, String format) {
+  final dot = name.lastIndexOf('.');
+  final base = dot > 0 ? name.substring(0, dot) : name;
+  return '$base.${format.toLowerCase()}';
+}
+
 /// Pick one photo from the device gallery / camera roll (works on Web too).
 /// Every imported photo is automatically saved to the in-app library so it
 /// can be reused in any other tool without uploading it again.
 Future<PhotoData?> pickSinglePhoto({bool camera = false, bool saveToLibrary = true}) async {
+  if (!camera && raw_pick.useSystemFilePicker) {
+    // Android: the system document picker can select DNG/RAW files, while the
+    // gallery picker may hide them or recompress them as JPEG.
+    try {
+      final refs = await raw_pick.pickPhotoFiles(limit: 1);
+      if (refs != null) {
+        final picked = await _ingestFiles(refs, limit: 1, saveToLibrary: saveToLibrary);
+        return picked.photos.isEmpty ? null : picked.photos.first;
+      }
+    } catch (_) {}
+  }
   try {
     final picker = ImagePicker();
     final x = await picker.pickImage(
@@ -30,15 +49,17 @@ Future<PhotoData?> pickSinglePhoto({bool camera = false, bool saveToLibrary = tr
     if (x == null) return null;
     var bytes = await x.readAsBytes();
     if (bytes.isEmpty) return null;
-    final name = x.name.isEmpty ? 'Photo.jpg' : x.name;
+    var name = x.name.isEmpty ? 'Photo.jpg' : x.name;
     RawInfo? raw;
-    if (isRawFileName(name)) {
+    final rawByName = isRawFileName(name);
+    if (rawByName || looksLikeRawBytes(bytes)) {
       try {
         final preview = extractRawPreview(bytes, name: name);
         bytes = preview.jpeg;
         raw = preview.info;
+        if (!rawByName) name = _rawNameFor(name, preview.info.format);
       } catch (_) {
-        return null;
+        if (rawByName) return null;
       }
     }
     if (saveToLibrary) {
@@ -55,7 +76,8 @@ Future<PhotoData?> pickSinglePhoto({bool camera = false, bool saveToLibrary = tr
 /// Pick full-resolution originals (no downscaling or recompression) for the
 /// desktop workspace. JPEG/PNG/WebP load directly; camera RAW files (CR2, CR3,
 /// NEF, ARW, DNG, RAF, ORF, RW2, PEF, …) are opened from their embedded
-/// full-size camera preview. Each file is filed in My Photos automatically.
+/// camera preview (JPEG, or the uncompressed RGB preview of phone DNGs).
+/// Each file is filed in My Photos automatically.
 Future<List<PhotoData>> pickOriginalPhotos({int limit = 30}) async {
   final picked = await pickOriginalPhotosDetailed(limit: limit);
   return picked.photos;
@@ -89,7 +111,11 @@ Future<PickedPhotos> pickOriginalPhotosDetailed({int limit = 30}) async {
   }
 }
 
-Future<PickedPhotos> _ingestFiles(List<PickedFileRef> refs, {required int limit}) async {
+Future<PickedPhotos> _ingestFiles(
+  List<PickedFileRef> refs, {
+  required int limit,
+  bool saveToLibrary = true,
+}) async {
   final photos = <PhotoData>[];
   final failedRaw = <String>[];
   for (final ref in refs.take(limit)) {
@@ -100,22 +126,30 @@ Future<PickedPhotos> _ingestFiles(List<PickedFileRef> refs, {required int limit}
       continue;
     }
     if (bytes.isEmpty) continue;
-    final name = ref.name.isEmpty ? 'Photo.jpg' : ref.name;
+    final originalName = ref.name.isEmpty ? 'Photo.jpg' : ref.name;
+    var name = originalName;
     var outBytes = bytes;
     RawInfo? raw;
-    if (isRawFileName(name)) {
+    final rawByName = isRawFileName(name);
+    if (rawByName || looksLikeRawBytes(bytes)) {
       try {
         final preview = extractRawPreview(bytes, name: name);
         outBytes = preview.jpeg;
         raw = preview.info;
+        if (!rawByName) name = _rawNameFor(name, preview.info.format);
       } catch (_) {
-        failedRaw.add(name);
-        continue;
+        if (rawByName) {
+          failedRaw.add(originalName);
+          continue;
+        }
+        // Not actually a RAW container: fall through and treat as a normal image.
       }
     }
-    try {
-      await PhotoLibrary.instance.addBytes(outBytes, name: name, kind: 'import', raw: raw);
-    } catch (_) {}
+    if (saveToLibrary) {
+      try {
+        await PhotoLibrary.instance.addBytes(outBytes, name: name, kind: 'import', raw: raw);
+      } catch (_) {}
+    }
     photos.add(PhotoData(bytes: outBytes, name: name, raw: raw));
   }
   return PickedPhotos(photos: photos, failedRaw: failedRaw);
@@ -123,18 +157,39 @@ Future<PickedPhotos> _ingestFiles(List<PickedFileRef> refs, {required int limit}
 
 /// Pick multiple photos (up to [limit]); each one is saved to the library.
 Future<List<PhotoData>> pickMultiplePhotos({int limit = 20}) async {
+  if (raw_pick.useSystemFilePicker) {
+    try {
+      final refs = await raw_pick.pickPhotoFiles(limit: limit);
+      if (refs != null) {
+        final picked = await _ingestFiles(refs, limit: limit);
+        return picked.photos;
+      }
+    } catch (_) {}
+  }
   try {
     final picker = ImagePicker();
     final files = await picker.pickMultiImage(maxWidth: 2400, imageQuality: 90);
     final out = <PhotoData>[];
     for (final f in files.take(limit)) {
-      final bytes = await f.readAsBytes();
+      var bytes = await f.readAsBytes();
       if (bytes.isEmpty) continue;
-      final name = f.name.isEmpty ? 'Photo.jpg' : f.name;
+      var name = f.name.isEmpty ? 'Photo.jpg' : f.name;
+      RawInfo? raw;
+      final rawByName = isRawFileName(name);
+      if (rawByName || looksLikeRawBytes(bytes)) {
+        try {
+          final preview = extractRawPreview(bytes, name: name);
+          bytes = preview.jpeg;
+          raw = preview.info;
+          if (!rawByName) name = _rawNameFor(name, preview.info.format);
+        } catch (_) {
+          if (rawByName) continue;
+        }
+      }
       try {
-        await PhotoLibrary.instance.addBytes(bytes, name: name, kind: 'import');
+        await PhotoLibrary.instance.addBytes(bytes, name: name, kind: 'import', raw: raw);
       } catch (_) {}
-      out.add(PhotoData(bytes: bytes, name: name));
+      out.add(PhotoData(bytes: bytes, name: name, raw: raw));
     }
     return out;
   } catch (_) {

@@ -8,9 +8,9 @@
 
 | | |
 |---|---|
-| **Windows installer (recommended)** | [`Zora-Studio-Setup-1.1.8.exe`](https://github.com/Noxii01/Zora-Studio/releases/latest/download/Zora-Studio-Setup-1.1.8.exe) |
-| **Windows portable (no install)** | [`Zora-Studio-1.1.8.exe`](https://github.com/Noxii01/Zora-Studio/releases/latest/download/Zora-Studio-1.1.8.exe) |
-| **Android APK (Android 7.0+)** | [`Zora-Studio-Android-1.1.8.apk`](https://github.com/Noxii01/Zora-Studio/releases/latest/download/Zora-Studio-Android-1.1.8.apk) |
+| **Windows installer (recommended)** | [`Zora-Studio-Setup-1.1.9.exe`](https://github.com/Noxii01/Zora-Studio/releases/latest/download/Zora-Studio-Setup-1.1.9.exe) |
+| **Windows portable (no install)** | [`Zora-Studio-1.1.9.exe`](https://github.com/Noxii01/Zora-Studio/releases/latest/download/Zora-Studio-1.1.9.exe) |
+| **Android APK (Android 7.0+)** | [`Zora-Studio-Android-1.1.9.apk`](https://github.com/Noxii01/Zora-Studio/releases/latest/download/Zora-Studio-Android-1.1.9.apk) |
 | **All releases & changelogs** | [GitHub Releases](https://github.com/Noxii01/Zora-Studio/releases) |
 
 > The installer needs no admin rights, creates Desktop and Start menu shortcuts, and preserves your presets, drafts and My Photos library when updating. It is not code-signed yet, so Windows SmartScreen may show *More info → Run anyway* on first launch.
@@ -55,7 +55,7 @@
 - **Compare / Ratings**: before/after wipe, 1–5 star ratings, pick/reject flags
 
 **RAW, catalogue and projects**
-- **RAW import** without native libraries: CR2, CR3, NEF, ARW, DNG, RAF, ORF, RW2, PEF and more — developed from the camera's embedded JPEG preview with EXIF shooting data and a RAW badge
+- **RAW import** without native libraries: CR2, CR3, NEF, ARW, DNG, RAF, ORF, RW2, PEF and more - opened from the camera's embedded preview (JPEG, or the uncompressed RGB preview written by Android phone DNGs) with EXIF shooting data and a RAW badge. On Android, Zora's file picker lets you choose DNG/RAW files from any folder so phone RAW photos open properly
 - **49 built-in presets** in 8 groups + **My Presets** (save, delete, survive restarts)
 - **Autosaved drafts** — unfinished projects are always saved; closing with unsaved edits asks *Save & close / Export… / Keep as draft & close / Cancel*
 - **History + Undo / Redo**, multi-photo selection, **Sync to selected** and **Batch export** (optional `Zora Export` subfolder)
@@ -116,7 +116,7 @@ npm.cmd install
 npm.cmd run dist
 ```
 
-Output: `pc/dist/Zora-Studio-Setup-1.1.8.exe` and `pc/dist/Zora-Studio-1.1.8.exe`.
+Output: `pc/dist/Zora-Studio-Setup-1.1.9.exe` and `pc/dist/Zora-Studio-1.1.9.exe`.
 
 ```powershell
 # Android APK (requires JDK 17 and the Android SDK):
