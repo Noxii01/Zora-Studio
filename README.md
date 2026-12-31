@@ -8,9 +8,9 @@
 
 | | |
 |---|---|
-| **Windows installer (recommended)** | [`Zora-Studio-Setup-1.1.6.exe`](https://github.com/Noxii01/Zora-Studio/releases/latest/download/Zora-Studio-Setup-1.1.6.exe) |
-| **Windows portable (no install)** | [`Zora-Studio-1.1.6.exe`](https://github.com/Noxii01/Zora-Studio/releases/latest/download/Zora-Studio-1.1.6.exe) |
-| **Android APK (Android 7.0+)** | [`Zora-Studio-Android-1.1.6.apk`](https://github.com/Noxii01/Zora-Studio/releases/latest/download/Zora-Studio-Android-1.1.6.apk) |
+| **Windows installer (recommended)** | [`Zora-Studio-Setup-1.1.7.exe`](https://github.com/Noxii01/Zora-Studio/releases/latest/download/Zora-Studio-Setup-1.1.7.exe) |
+| **Windows portable (no install)** | [`Zora-Studio-1.1.7.exe`](https://github.com/Noxii01/Zora-Studio/releases/latest/download/Zora-Studio-1.1.7.exe) |
+| **Android APK (Android 7.0+)** | [`Zora-Studio-Android-1.1.7.apk`](https://github.com/Noxii01/Zora-Studio/releases/latest/download/Zora-Studio-Android-1.1.7.apk) |
 | **All releases & changelogs** | [GitHub Releases](https://github.com/Noxii01/Zora-Studio/releases) |
 
 > The installer needs no admin rights, creates Desktop and Start menu shortcuts, and preserves your presets, drafts and My Photos library when updating. It is not code-signed yet, so Windows SmartScreen may show *More info → Run anyway* on first launch.
@@ -60,11 +60,12 @@
 - **Autosaved drafts** — unfinished projects are always saved; closing with unsaved edits asks *Save & close / Export… / Keep as draft & close / Cancel*
 - **History + Undo / Redo**, multi-photo selection, **Sync to selected** and **Batch export** (optional `Zora Export` subfolder)
 - **Copy / Paste adjustments** — copy the full global look (light, colour, curve, mixer, grading, effects, B&W) to another photo from the File menu, right-click / long-press a photo, or `Ctrl+Shift+C` / `Ctrl+Shift+V`; crop, local masks and Spot Heal stay with each photo, and every paste is a single undoable step
-- **Android app** — the same desktop-style workspace adapted for phones and tablets (bottom Photos / Presets / Adjust tabs, compact header, exports saved to the Gallery in the `Zora` album); checks GitHub Releases for a newer APK at launch and from Settings → Check for updates; requires Android 7.0 (API 24) or newer
+- **Live Photo timeline** — a new project has the **Live Photo** switch on by default; for a captured Live Photo its motion frames get a non-destructive timeline (trim, reorder, per-frame duration, cover frame, scrub and play with the current look previewed live) and export as an **animated GIF**; ordinary stills simply never show the timeline. On phones, Live Photos can be captured/opened from My Photos and get a dedicated **Live** tab
+- **Android app** — the same desktop-style workspace adapted for phones and tablets (bottom Photos / Presets / Adjust tabs, plus a Live tab for Live Photos, compact header, exports saved to the Gallery in the `Zora` album); checks GitHub Releases for a newer APK at launch and from Settings → Check for updates; requires Android 7.0 (API 24) or newer
 - **Languages**: **English by default**, switchable anytime to **Slovenčina** or **Čeština** on the start screen or in Settings → Language
 
 **Export**
-- Full resolution up to 4K, JPEG or PNG, via the native *Save As* dialog
+- Full resolution up to 4K, JPEG or PNG, via the native *Save As* dialog; Live Photo timelines also export as animated GIF with every frame graded by the same edit
 - Non-destructive: your original stays untouched; crop and all adjustments are applied at export time
 - Exports are automatically added to **My Photos**; no watermarks, no limits
 
@@ -114,7 +115,7 @@ npm.cmd install
 npm.cmd run dist
 ```
 
-Output: `pc/dist/Zora-Studio-Setup-1.1.6.exe` and `pc/dist/Zora-Studio-1.1.6.exe`.
+Output: `pc/dist/Zora-Studio-Setup-1.1.7.exe` and `pc/dist/Zora-Studio-1.1.7.exe`.
 
 ```powershell
 # Android APK (requires JDK 17 and the Android SDK):

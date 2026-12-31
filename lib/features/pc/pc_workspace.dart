@@ -21,6 +21,7 @@ import 'pc_export_dialog.dart';
 import 'pc_crop_overlay.dart';
 import 'pc_desktop_bridge.dart';
 import 'pc_layout.dart';
+import 'pc_live_timeline.dart';
 import 'pc_menu.dart';
 import 'pc_mask_overlay.dart';
 import 'pc_mixer_painter.dart';
@@ -51,6 +52,11 @@ class PcWorkspace extends StatefulWidget {
   /// defaults. My Photos and My Presets are never hidden.
   final bool? showSamples;
   final bool? showBuiltInPresets;
+
+  /// The New Project "Live Photo" switch. Null falls back to the draft flag,
+  /// then to true. When false the motion timeline stays hidden; for ordinary
+  /// still photos it is never shown anyway.
+  final bool? livePhoto;
   final VoidCallback? onBackToStart;
   final VoidCallback? onNewProject;
   final VoidCallback? onAbout;
@@ -63,6 +69,7 @@ class PcWorkspace extends StatefulWidget {
     this.initialDraft,
     this.showSamples,
     this.showBuiltInPresets,
+    this.livePhoto,
     this.onBackToStart,
     this.onNewProject,
     this.onAbout,
@@ -111,6 +118,15 @@ class _PcWorkspaceState extends State<PcWorkspace> {
   List<PcPresetEntry> _customPresets = const [];
   late bool _showSamples;
   late bool _showBuiltInPresets;
+  late bool _livePhotoEnabled;
+
+  // Live Photo timeline: per-photo non-destructive edit, the selected frame
+  // and the frame currently previewed on the canvas (null = original still).
+  final Map<String, PcLiveTimeline> _timelines = {};
+  final Map<String, int> _liveSelected = {};
+  final Map<String, int> _livePreview = {};
+  bool _livePlaying = false;
+  Timer? _liveTimer;
 
   /// Sample-only session (a bundled sample was opened from the start
   /// screen): the catalog lists only samples and every preset is shown.
@@ -182,6 +198,7 @@ class _PcWorkspaceState extends State<PcWorkspace> {
     'batch': false,
     'history': false,
     'effects': false,
+    'live': true,
   };
   bool _presetsOpen = true;
   // Touch layout (Android phones): which panel is open above/beside the photo.
@@ -257,6 +274,7 @@ class _PcWorkspaceState extends State<PcWorkspace> {
       _showBuiltInPresets =
           widget.showBuiltInPresets ?? draft?.showBuiltInPresets ?? PcSettings.instance.showBuiltInPresets;
     }
+    _livePhotoEnabled = widget.livePhoto ?? draft?.livePhoto ?? true;
     _catalog = _buildCatalog();
     final firstSample = _catalog.indexWhere((p) => p.id == 'sample-0');
     _index = firstSample >= 0 ? firstSample : 0;
@@ -306,6 +324,13 @@ class _PcWorkspaceState extends State<PcWorkspace> {
       if (item.preset != null) _applied[id] = item.preset!;
       if (item.rating > 0) _ratings[id] = item.rating.clamp(0, 5);
       if (item.flag.isNotEmpty) _flags[id] = item.flag;
+      final savedTl = item.timeline;
+      if (savedTl != null && _catalog[idx].isLive) {
+        _timelines[id] = PcLiveTimeline.fromJson(
+          savedTl.toJson(),
+          frameCount: _catalog[idx].motion.length,
+        );
+      }
       if (item.ref == draft.activeRef) activeIdx = idx;
     }
     if (activeIdx >= 0) _index = activeIdx;
@@ -319,6 +344,7 @@ class _PcWorkspaceState extends State<PcWorkspace> {
   @override
   void dispose() {
     _autosaveTimer?.cancel();
+    _liveTimer?.cancel();
     if (PcDesktopBridge.instance.onCloseRequested == _onCloseRequested) {
       PcDesktopBridge.instance.onCloseRequested = null;
     }
@@ -762,10 +788,16 @@ class _PcWorkspaceState extends State<PcWorkspace> {
     final token = _openToken;
     final p = _current;
     _zoom.value = Matrix4.identity();
+    _stopLivePlayback();
     setState(() {
       _showOriginal = false;
       _clearDeep();
       _hist = HistogramData.empty;
+      if (p != null) {
+        _livePreview.remove(p.id);
+        _liveSelected.remove(p.id);
+      }
+      if (_mobilePanel == 'live' && !_liveActive(p)) _mobilePanel = null;
     });
     if (p == null) return;
     _ensureHistory(p.id);
@@ -1708,7 +1740,8 @@ class _PcWorkspaceState extends State<PcWorkspace> {
   bool get _hasWork =>
       _edits.values.any((a) => !a.isIdentity) ||
       _ratings.values.any((r) => r > 0) ||
-      _flags.isNotEmpty;
+      _flags.isNotEmpty ||
+      (_livePhotoEnabled && _timelines.values.any((t) => !t.isDefault));
 
   String _bareName(String n) {
     final s = n.trim();
@@ -1746,7 +1779,10 @@ class _PcWorkspaceState extends State<PcWorkspace> {
       final adj = _edits[p.id];
       final rating = _ratings[p.id] ?? 0;
       final flag = _flags[p.id] ?? '';
-      final edited = (adj != null && !adj.isIdentity) || applied != null;
+      final timeline = _timelines[p.id];
+      final timelineEdited =
+          _livePhotoEnabled && p.isLive && timeline != null && !timeline.isDefault;
+      final edited = (adj != null && !adj.isIdentity) || applied != null || timelineEdited;
       if (!edited && rating <= 0 && flag.isEmpty) continue;
       items.add(PcProjectPhoto(
         ref: p.id,
@@ -1755,6 +1791,7 @@ class _PcWorkspaceState extends State<PcWorkspace> {
         preset: applied,
         rating: rating,
         flag: flag,
+        timeline: timelineEdited ? timeline : null,
       ));
     }
     if (items.isEmpty) return null;
@@ -1774,6 +1811,7 @@ class _PcWorkspaceState extends State<PcWorkspace> {
       showSamples: _showSamples,
       showBuiltInPresets: _showBuiltInPresets,
       sampleOnly: _sampleOnly,
+      livePhoto: _livePhotoEnabled,
     );
   }
 
@@ -2233,6 +2271,20 @@ class _PcWorkspaceState extends State<PcWorkspace> {
     return ColorFiltered(colorFilter: ColorFilter.matrix(adj.toMatrix()), child: base);
   }
 
+  /// Motion frame preview for the Live Photo timeline: the frame is graded
+  /// with the same tone matrix as the still (the full-resolution GIF export
+  /// bakes in crop, curve, mixer, masks and effects via renderToneImage).
+  Widget _liveFrameImage(Uint8List bytes, ToneAdjustments adj) {
+    final image = Image.memory(
+      bytes,
+      fit: BoxFit.fill,
+      gaplessPlayback: true,
+      filterQuality: FilterQuality.medium,
+    );
+    if (_showOriginal) return image;
+    return ColorFiltered(colorFilter: ColorFilter.matrix(adj.toMatrix()), child: image);
+  }
+
   /// Untouched source frame used by the before/after compare wipe when the
   /// geometry-matched before frame is not ready yet.
   Widget _originalImage(PcPhoto p) {
@@ -2406,6 +2458,231 @@ class _PcWorkspaceState extends State<PcWorkspace> {
     });
   }
 
+  // ------------------------------------------------------------- Live Photo
+
+  /// The motion timeline exists only for a captured Live Photo inside a
+  /// project created with the "Live Photo" switch on. Every other photo simply
+  /// never shows it.
+  bool _liveActive(PcPhoto? p) =>
+      _livePhotoEnabled && p != null && p.isLive && p.motion.length > 1;
+
+  PcLiveTimeline _timelineOf(PcPhoto p) =>
+      _timelines[p.id] ??= PcLiveTimeline.initial(p.motion.length);
+
+  int _liveSelOf(PcPhoto p) {
+    final tl = _timelineOf(p);
+    final cur = _liveSelected[p.id];
+    if (cur != null && tl.frameOf(cur) != null) return cur;
+    final k = tl.keyEffective;
+    return k >= 0 ? k : 0;
+  }
+
+  int? _livePreviewSource(PcPhoto p) {
+    if (!_liveActive(p)) return null;
+    final s = _livePreview[p.id];
+    if (s == null || s < 0 || s >= p.motion.length) return null;
+    return s;
+  }
+
+  void _stopLivePlayback() {
+    _liveTimer?.cancel();
+    _liveTimer = null;
+    _livePlaying = false;
+  }
+
+  void _selectLiveFrame(PcPhoto p, int source) {
+    if (!_liveActive(p)) return;
+    final tl = _timelineOf(p);
+    if (tl.frameOf(source) == null) return;
+    setState(() {
+      _stopLivePlayback();
+      _liveSelected[p.id] = source;
+      _livePreview[p.id] = source;
+    });
+  }
+
+  void _showLiveStill(PcPhoto p) {
+    setState(() {
+      _stopLivePlayback();
+      _livePreview.remove(p.id);
+    });
+  }
+
+  void _toggleLivePlay(PcPhoto p) {
+    if (!_liveActive(p)) return;
+    if (_livePlaying) {
+      setState(_stopLivePlayback);
+      return;
+    }
+    final tl = _timelineOf(p);
+    final order = tl.playbackOrder;
+    if (order.isEmpty) return;
+    setState(() {
+      _livePlaying = true;
+      final cur = _livePreview[p.id];
+      if (cur == null || !order.any((f) => f.source == cur)) {
+        _livePreview[p.id] = order.first.source;
+        _liveSelected[p.id] = order.first.source;
+      }
+    });
+    _scheduleLiveTick(p);
+  }
+
+  void _scheduleLiveTick(PcPhoto p) {
+    _liveTimer?.cancel();
+    if (!_livePlaying) return;
+    final tl = _timelineOf(p);
+    final order = tl.playbackOrder;
+    if (order.isEmpty) return;
+    final cur = _livePreview[p.id];
+    var idx = cur == null ? -1 : order.indexWhere((f) => f.source == cur);
+    if (idx < 0) idx = 0;
+    final wait = order[idx].durationMs.clamp(kPcLiveMinDurationMs, kPcLiveMaxDurationMs);
+    _liveTimer = Timer(Duration(milliseconds: wait), () {
+      if (!mounted || !_livePlaying) return;
+      final now = _current;
+      if (now == null || now.id != p.id || !_liveActive(now)) {
+        _stopLivePlayback();
+        return;
+      }
+      final tl2 = _timelineOf(now);
+      final ord = tl2.playbackOrder;
+      if (ord.isEmpty) {
+        setState(_stopLivePlayback);
+        return;
+      }
+      final shown = _livePreview[now.id];
+      var i = shown == null ? -1 : ord.indexWhere((f) => f.source == shown);
+      final next = ord[(i + 1) % ord.length];
+      setState(() {
+        _livePreview[now.id] = next.source;
+        _liveSelected[now.id] = next.source;
+      });
+      _scheduleLiveTick(now);
+    });
+  }
+
+  void _setLiveTimeline(PcPhoto p, PcLiveTimeline next) {
+    if (!_liveActive(p)) return;
+    final prev = _timelineOf(p);
+    if (next.signature == prev.signature) return;
+    final order = next.playbackOrder;
+    final activeSources = {for (final f in order) f.source};
+    setState(() {
+      _timelines[p.id] = next;
+      var sel = _liveSelected[p.id] ?? next.keyEffective;
+      if (!activeSources.contains(sel)) sel = next.keyEffective;
+      if (sel >= 0) _liveSelected[p.id] = sel;
+      final pv = _livePreview[p.id];
+      if (_livePlaying) {
+        if (pv == null || !activeSources.contains(pv)) _livePreview[p.id] = sel;
+      } else if (pv != null && !activeSources.contains(pv)) {
+        if (activeSources.contains(sel)) {
+          _livePreview[p.id] = sel;
+        } else {
+          _livePreview.remove(p.id);
+        }
+      }
+    });
+    if (_livePlaying) _scheduleLiveTick(p);
+    _scheduleAutosave();
+  }
+
+  Widget _liveSection(PcPhoto p) {
+    final tl = _timelineOf(p);
+    return PcSection(
+      title: pcT('Live Photo timeline'),
+      expanded: _open['live'] ?? true,
+      onToggle: (v) => setState(() => _open['live'] = v),
+      modified: !tl.isDefault,
+      child: PcLiveTimelinePanel(
+        frames: p.motion,
+        timeline: tl,
+        selectedSource: _liveSelOf(p),
+        playing: _livePlaying,
+        showingStill: _livePreview[p.id] == null,
+        onSelect: (s) => _selectLiveFrame(p, s),
+        onTogglePlay: () => _toggleLivePlay(p),
+        onShowStill: () => _showLiveStill(p),
+        onToggleEnabled: (s) => _setLiveTimeline(
+          p,
+          tl.setEnabled(s, !(tl.frameOf(s)?.enabled ?? true)),
+        ),
+        onMove: (s, d) => _setLiveTimeline(p, tl.move(s, d)),
+        onDuration: (s, ms) => _setLiveTimeline(p, tl.setDuration(s, ms)),
+        onSetKey: (s) => _setLiveTimeline(p, tl.setKey(s)),
+        onReset: () => _setLiveTimeline(p, tl.reset()),
+      ),
+    );
+  }
+
+  Widget _liveMobilePanel(PcPhoto? p) {
+    if (p == null || !_liveActive(p)) {
+      return Container(
+        color: PcColors.panel,
+        alignment: Alignment.center,
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Text(
+            pcT('This photo has no Live Photo motion timeline.'),
+            textAlign: TextAlign.center,
+            style: const TextStyle(fontSize: 11.5, height: 1.5, color: PcColors.muted),
+          ),
+        ),
+      );
+    }
+    final tl = _timelineOf(p);
+    return Container(
+      color: PcColors.panel,
+      child: Column(
+        children: [
+          Container(
+            height: 34,
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            decoration: const BoxDecoration(
+              border: Border(bottom: BorderSide(color: PcColors.borderSoft)),
+            ),
+            child: Row(
+              children: [
+                const Icon(Icons.motion_photos_on_rounded, size: 13, color: PcColors.red),
+                const SizedBox(width: 6),
+                Text(pcT('Live Photo timeline').toUpperCase(), style: pcOverline),
+                const Spacer(),
+                Text(
+                  '${tl.activeCount}/${p.motion.length}',
+                  style: pcOverline.copyWith(fontSize: 8.6, letterSpacing: 1.0),
+                ),
+              ],
+            ),
+          ),
+          Expanded(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(12, 10, 12, 14),
+              child: PcLiveTimelinePanel(
+                frames: p.motion,
+                timeline: tl,
+                selectedSource: _liveSelOf(p),
+                playing: _livePlaying,
+                showingStill: _livePreview[p.id] == null,
+                onSelect: (s) => _selectLiveFrame(p, s),
+                onTogglePlay: () => _toggleLivePlay(p),
+                onShowStill: () => _showLiveStill(p),
+                onToggleEnabled: (s) => _setLiveTimeline(
+                  p,
+                  tl.setEnabled(s, !(tl.frameOf(s)?.enabled ?? true)),
+                ),
+                onMove: (s, d) => _setLiveTimeline(p, tl.move(s, d)),
+                onDuration: (s, ms) => _setLiveTimeline(p, tl.setDuration(s, ms)),
+                onSetKey: (s) => _setLiveTimeline(p, tl.setKey(s)),
+                onReset: () => _setLiveTimeline(p, tl.reset()),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   Future<bool> _export() async {
     if (_dialogOpen) return false;
     final p = _current;
@@ -2413,6 +2690,17 @@ class _PcWorkspaceState extends State<PcWorkspace> {
     final d = _dims[p.id];
     final adj = _adjOf(p);
     final out = d == null ? null : adjustedPhotoSize(d, adj);
+    final liveFrames = <Uint8List>[];
+    final liveDurations = <int>[];
+    if (_liveActive(p)) {
+      final tl = _timelineOf(p);
+      for (final f in tl.playbackOrder) {
+        if (f.source >= 0 && f.source < p.motion.length) {
+          liveFrames.add(p.motion[f.source]);
+          liveDurations.add(f.durationMs);
+        }
+      }
+    }
     final ok = await showDialog<bool>(
       context: context,
       barrierColor: Colors.black.withValues(alpha: 0.55),
@@ -2420,6 +2708,8 @@ class _PcWorkspaceState extends State<PcWorkspace> {
         photo: p,
         adj: adj,
         dims: out == null ? null : (w: out.width.round(), h: out.height.round()),
+        liveFrames: liveFrames,
+        liveDurationsMs: liveDurations,
       ),
     );
     if (ok == true && mounted) _showToast(pcT('Export complete · filed in My Photos'));
@@ -2602,7 +2892,7 @@ class _PcWorkspaceState extends State<PcWorkspace> {
               children: [
                 _mobileTopBar(p, adj),
                 Expanded(child: center),
-                _mobileBottomTabs(),
+                _mobileBottomTabs(p),
               ],
             ),
           ),
@@ -2625,7 +2915,7 @@ class _PcWorkspaceState extends State<PcWorkspace> {
             Container(height: 1, color: PcColors.border),
             SizedBox(height: panelHeight, child: panelWidget),
           ],
-          _mobileBottomTabs(),
+          _mobileBottomTabs(p),
         ],
       );
     }
@@ -2732,7 +3022,7 @@ class _PcWorkspaceState extends State<PcWorkspace> {
     );
   }
 
-  Widget _mobileBottomTabs() {
+  Widget _mobileBottomTabs(PcPhoto? p) {
     Widget tab(String id, IconData icon, String label) {
       final active = _mobilePanel == id;
       return Expanded(
@@ -2776,6 +3066,7 @@ class _PcWorkspaceState extends State<PcWorkspace> {
           tab('photos', Icons.photo_library_outlined, 'Photos'),
           tab('presets', Icons.style_outlined, 'Presets'),
           tab('adjust', Icons.tune_rounded, 'Adjust'),
+          if (_liveActive(p)) tab('live', Icons.motion_photos_on_rounded, 'Live'),
         ],
       ),
     );
@@ -2832,6 +3123,8 @@ class _PcWorkspaceState extends State<PcWorkspace> {
             ],
           ),
         );
+      case 'live':
+        return _liveMobilePanel(p);
       default:
         return _rightPanel(p, adj, compact: true);
     }
@@ -3662,6 +3955,8 @@ class _PcWorkspaceState extends State<PcWorkspace> {
     final healOn = _healMode && p.id == _current?.id && !cropOn;
     final compareOn = _compare && !_showOriginal && !cropOn && !healOn;
     final viewAdj = _previewAdj(p);
+    final liveSource = _livePreviewSource(p);
+    final liveBytes = liveSource == null ? null : p.motion[liveSource];
     final editingMask = _maskDraw != null || selMask != null;
     final editingPins = editingMask || healOn;
     return Container(
@@ -3722,8 +4017,11 @@ class _PcWorkspaceState extends State<PcWorkspace> {
                             child: Stack(
                               fit: StackFit.expand,
                               children: [
-                                _gradedImage(p, viewAdj),
-                                if (!_showOriginal && viewAdj.grain > 0 && _grainOverlayVisible(p, viewAdj))
+                                if (liveBytes != null)
+                                  _liveFrameImage(liveBytes, viewAdj)
+                                else
+                                  _gradedImage(p, viewAdj),
+                                if (liveBytes == null && !_showOriginal && viewAdj.grain > 0 && _grainOverlayVisible(p, viewAdj))
                                   IgnorePointer(
                                     child: CustomPaint(
                                       painter: _PcGrainPainter(seed: 7, intensity: viewAdj.grain),
@@ -3815,6 +4113,16 @@ class _PcWorkspaceState extends State<PcWorkspace> {
               left: 16,
               top: 14,
               child: _Chip(text: pcT('AFTER · EDITED'), color: PcColors.accent),
+            ),
+          if (liveSource != null)
+            Positioned(
+              left: 16,
+              top: 44,
+              child: _Chip(
+                key: const ValueKey<String>('pc-live-canvas-chip'),
+                text: 'LIVE · ${liveSource + 1}/${p.motion.length}',
+                color: PcColors.red,
+              ),
             ),
           Positioned(
             right: 16,
@@ -3908,6 +4216,13 @@ class _PcWorkspaceState extends State<PcWorkspace> {
       body = Column(
         children: [
           _lookCard(p, a),
+          if (_liveActive(p) && !compact)
+            section(
+              'live',
+              '${_b(open['live'] ?? true)}|${p.motion.length}|${_timelineOf(p).signature}|'
+                  '${_liveSelOf(p)}|${_livePreview[p.id] ?? -1}|${_b(_livePlaying)}',
+              () => _liveSection(p),
+            ),
           section(
             'light',
             '${_b(open['light'] ?? false)}|${_fkey([a.exposure, a.contrast, a.highlights, a.shadows, a.whites, a.blacks])}',
@@ -6708,7 +7023,7 @@ class _CompareLeftClipper extends CustomClipper<Rect> {
 class _Chip extends StatelessWidget {
   final String text;
   final Color color;
-  const _Chip({required this.text, required this.color});
+  const _Chip({super.key, required this.text, required this.color});
 
   @override
   Widget build(BuildContext context) {

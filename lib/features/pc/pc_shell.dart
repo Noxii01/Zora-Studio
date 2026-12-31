@@ -35,6 +35,7 @@ class _PcShellState extends State<PcShell> {
   PcProjectDraft? _initialDraft;
   bool? _showSamples;
   bool? _showBuiltInPresets;
+  bool? _livePhoto;
   int _workspaceKey = 0;
 
   @override
@@ -123,7 +124,8 @@ class _PcShellState extends State<PcShell> {
       id: 'project-${first.name}-${first.bytes.length}',
       name: first.name,
       bytes: first.bytes,
-      kind: 'import',
+      motion: first.motion,
+      kind: first.isLive ? 'live' : 'import',
       raw: first.raw,
     );
     setState(() {
@@ -132,6 +134,7 @@ class _PcShellState extends State<PcShell> {
       _initialDraft = null;
       _showSamples = res.showSamples;
       _showBuiltInPresets = res.showBuiltInPresets;
+      _livePhoto = res.livePhoto;
       _workspaceKey++;
       _workspace = true;
     });
@@ -144,6 +147,7 @@ class _PcShellState extends State<PcShell> {
       _initialDraft = null;
       _showSamples = null;
       _showBuiltInPresets = null;
+      _livePhoto = null;
       _workspaceKey++;
       _workspace = true;
     });
@@ -157,6 +161,7 @@ class _PcShellState extends State<PcShell> {
       // The workspace reads these flags from the draft itself.
       _showSamples = null;
       _showBuiltInPresets = null;
+      _livePhoto = null;
       _workspaceKey++;
       _workspace = true;
     });
@@ -170,6 +175,7 @@ class _PcShellState extends State<PcShell> {
       _projectName = null;
       _showSamples = null;
       _showBuiltInPresets = null;
+      _livePhoto = null;
     });
   }
 
@@ -191,6 +197,7 @@ class _PcShellState extends State<PcShell> {
             initialDraft: _initialDraft,
             showSamples: _showSamples,
             showBuiltInPresets: _showBuiltInPresets,
+            livePhoto: _livePhoto,
             onBackToStart: _backToStart,
             onNewProject: _newProject,
             onAbout: _about,

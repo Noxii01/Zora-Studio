@@ -19,9 +19,12 @@ class PcPhoto {
   final String name;
   final Uint8List bytes;
   final bool isSample;
-  final bool isLive;
   final String kind; // 'sample' | 'import' | 'export' | 'edit' | 'live'
   final String? libraryId;
+
+  /// Motion frames of a Live Photo (stills captured in quick succession).
+  /// Empty for ordinary stills; a photo is live when it has more than one.
+  final List<Uint8List> motion;
 
   /// RAW shooting data when this photo was opened from a camera RAW file
   /// ([bytes] is then the JPEG preview extracted from the RAW container).
@@ -32,12 +35,13 @@ class PcPhoto {
     required this.name,
     required this.bytes,
     this.isSample = false,
-    this.isLive = false,
     this.kind = 'import',
     this.libraryId,
+    this.motion = const [],
     this.raw,
   });
 
+  bool get isLive => motion.length > 1;
   bool get isRaw => raw != null;
 
   String get badge {
@@ -81,7 +85,7 @@ List<PcPhoto> buildPcCatalog() {
       id: 'lib-${it.id}',
       name: it.name,
       bytes: it.bytes,
-      isLive: it.isLive,
+      motion: it.motion,
       kind: it.kind,
       libraryId: it.id,
       raw: it.raw,

@@ -1,11 +1,14 @@
 import 'dart:math' as math;
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 
 import '../../../core/editing/tone_adjustments.dart';
 import '../../../core/services/export_service.dart';
 import 'pc_layout.dart';
+import 'pc_live_export.dart';
 import 'pc_models.dart';
+import 'pc_settings.dart';
 import 'pc_theme.dart';
 import 'pc_widgets.dart';
 
@@ -17,7 +20,20 @@ class PcExportDialog extends StatefulWidget {
   final ToneAdjustments adj;
   final ({int w, int h})? dims;
 
-  const PcExportDialog({super.key, required this.photo, required this.adj, this.dims});
+  /// Edited Live Photo frames in playback order and their display durations.
+  /// Non-empty only when the project's Live Photo timeline is active, which
+  /// adds the animated GIF export option alongside the still JPEG / PNG.
+  final List<Uint8List> liveFrames;
+  final List<int> liveDurationsMs;
+
+  const PcExportDialog({
+    super.key,
+    required this.photo,
+    required this.adj,
+    this.dims,
+    this.liveFrames = const [],
+    this.liveDurationsMs = const [],
+  });
 
   @override
   State<PcExportDialog> createState() => _PcExportDialogState();
@@ -33,10 +49,13 @@ class _PcExportDialogState extends State<PcExportDialog> {
   String? _error;
   String? _done;
 
+  bool get _hasLive => widget.liveFrames.length > 1;
+
   @override
   void initState() {
     super.initState();
     _name.text = exportBaseName(widget.photo);
+    if (_hasLive) _format = 'gif';
   }
 
   @override
@@ -45,7 +64,7 @@ class _PcExportDialogState extends State<PcExportDialog> {
     super.dispose();
   }
 
-  String get _ext => _format == 'png' ? 'png' : 'jpg';
+  String get _ext => _format == 'png' ? 'png' : (_format == 'gif' ? 'gif' : 'jpg');
 
   ({int w, int h})? get _outDims {
     final d = widget.dims;
@@ -69,34 +88,49 @@ class _PcExportDialogState extends State<PcExportDialog> {
       _busy = true;
       _error = null;
       _done = null;
-      _stage = 'Rendering full-resolution file…';
+      _stage = _format == 'gif'
+          ? 'Rendering animated GIF…'
+          : 'Rendering full-resolution file…';
     });
     // Let the progress state paint before the CPU render starts.
     await Future<void>.delayed(const Duration(milliseconds: 40));
     try {
-      final bytes = await renderPcExport(
-        photo: widget.photo,
-        adj: widget.adj,
-        longEdge: _longEdge <= 0 ? null : _longEdge,
-        format: _format,
-        quality: _quality.round(),
-      );
+      final Uint8List? bytes;
+      if (_format == 'gif') {
+        bytes = await renderPcLiveGif(
+          frames: widget.liveFrames,
+          durationsMs: widget.liveDurationsMs,
+          adj: widget.adj,
+          longEdge: _longEdge <= 0 ? 720 : _longEdge.clamp(120, 1080),
+        );
+      } else {
+        bytes = await renderPcExport(
+          photo: widget.photo,
+          adj: widget.adj,
+          longEdge: _longEdge <= 0 ? null : _longEdge,
+          format: _format,
+          quality: _quality.round(),
+        );
+      }
       if (bytes == null || bytes.isEmpty) throw StateError('The photo could not be decoded');
+      final data = bytes;
       if (!mounted) return;
       final filename = '$base.$_ext';
       setState(() => _stage = 'Saving $filename…');
       await Future<void>.delayed(const Duration(milliseconds: 30));
       await ExportService.saveBytes(
-        bytes,
+        data,
         filename: filename,
-        mime: _format == 'png' ? 'image/png' : 'image/jpeg',
+        mime: _format == 'png'
+            ? 'image/png'
+            : (_format == 'gif' ? 'image/gif' : 'image/jpeg'),
         toGallery: PcLayout.exportToGallery,
       );
       if (!mounted) return;
       setState(() {
         _busy = false;
         _stage = '';
-        _done = '$filename  ·  ${formatBytes(bytes.length)}';
+        _done = '$filename  ·  ${formatBytes(data.length)}';
       });
     } catch (e) {
       if (!mounted) return;
@@ -124,9 +158,12 @@ class _PcExportDialogState extends State<PcExportDialog> {
   @override
   Widget build(BuildContext context) {
     final out = _outDims;
-    final outText = out == null
-        ? (_longEdge <= 0 ? 'Original size' : 'Long edge $_longEdge px')
-        : '${out.w} × ${out.h} px  ·  ${(out.w * out.h / 1e6).toStringAsFixed(1)} MP';
+    final gif = _format == 'gif' && _hasLive;
+    final outText = gif
+        ? '${widget.liveFrames.length} frames  ·  long edge ${_longEdge <= 0 ? 720 : _longEdge} px'
+        : (out == null
+            ? (_longEdge <= 0 ? 'Original size' : 'Long edge $_longEdge px')
+            : '${out.w} × ${out.h} px  ·  ${(out.w * out.h / 1e6).toStringAsFixed(1)} MP');
     return Dialog(
       backgroundColor: Colors.transparent,
       insetPadding: EdgeInsets.all(PcLayout.isMobilePlatform ? 14 : 24),
@@ -205,13 +242,16 @@ class _PcExportDialogState extends State<PcExportDialog> {
                   _row(
                     'Format',
                     PcSegmented<String>(
-                      options: const ['jpeg', 'png'],
+                      options: ['jpeg', 'png', if (_hasLive) 'gif'],
                       selected: _format,
-                      labelOf: (v) => v == 'png' ? 'PNG · lossless' : 'JPEG · camera-ready',
+                      labelOf: (v) => v == 'png'
+                          ? pcT('PNG · lossless')
+                          : (v == 'gif' ? pcT('GIF · live motion') : pcT('JPEG · camera-ready')),
                       onSelected: _busy
                           ? (_) {}
                           : (v) => setState(() {
                                 _format = v;
+                                if (v == 'gif' && _longEdge > 1080) _longEdge = 0;
                                 _done = null;
                               }),
                     ),
@@ -238,9 +278,11 @@ class _PcExportDialogState extends State<PcExportDialog> {
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         PcSegmented<int>(
-                          options: const [0, 2048, 3840],
-                          selected: _longEdge,
-                          labelOf: (v) => v == 0 ? 'Original' : (v == 2048 ? '2048 px' : '3840 px'),
+                          options: gif ? const [0, 720, 1080] : const [0, 2048, 3840],
+                          selected: gif && _longEdge > 1080 ? 0 : _longEdge,
+                          labelOf: (v) => gif
+                              ? (v == 0 ? '720 px' : '$v px')
+                              : (v == 0 ? 'Original' : (v == 2048 ? '2048 px' : '3840 px')),
                           onSelected: _busy
                               ? (_) {}
                               : (v) => setState(() {
@@ -280,7 +322,9 @@ class _PcExportDialogState extends State<PcExportDialog> {
                         const SizedBox(width: 7),
                         Expanded(
                           child: Text(
-                            'Rendered offline with crop, straighten, noise reduction, sharpening, spot heal, the tone matrix, curve, colour mixer, local masks, vignette and grain baked in. EXIF is preserved; a copy is filed in My Photos.',
+                            gif
+                                ? 'Every timeline frame is rendered offline with the same edit (crop, straighten, tone, curve, mixer, masks, vignette, grain) in playback order with its own duration. A copy is filed in My Photos.'
+                                : 'Rendered offline with crop, straighten, noise reduction, sharpening, spot heal, the tone matrix, curve, colour mixer, local masks, vignette and grain baked in. EXIF is preserved; a copy is filed in My Photos.',
                             style: TextStyle(fontSize: 10.6, height: 1.45, color: PcColors.muted.withValues(alpha: 0.95)),
                           ),
                         ),

@@ -4,6 +4,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../core/services/live_photo_capture.dart';
 import '../../core/services/photo_data.dart';
 import '../../core/services/photo_library.dart';
 import '../../core/services/photo_picker.dart';
@@ -25,11 +26,18 @@ class PcNewProjectResult {
   /// new project. My Photos and My Presets are always available.
   final bool showSamples;
   final bool showBuiltInPresets;
+
+  /// The "Live Photo" switch: when true (the default) a live photo picked for
+  /// this project gets the motion timeline editor; ordinary stills simply do
+  /// not show the timeline. When false the timeline stays hidden for every
+  /// photo in the project.
+  final bool livePhoto;
   const PcNewProjectResult({
     required this.name,
     required this.photos,
     this.showSamples = true,
     this.showBuiltInPresets = true,
+    this.livePhoto = true,
   });
 }
 
@@ -1437,8 +1445,10 @@ class _PcNewProjectDialogState extends State<PcNewProjectDialog> {
   late final TextEditingController _name;
   final List<PhotoData> _photos = [];
   bool _picking = false;
+  bool _capturingLive = false;
   bool _showSamples = true;
   bool _showBuiltInPresets = true;
+  bool _livePhoto = true;
   String? _warn;
 
   @override
@@ -1490,6 +1500,60 @@ class _PcNewProjectDialogState extends State<PcNewProjectDialog> {
     unawaited(PcSettings.instance.setShowBuiltInPresets(value));
   }
 
+  /// Records a Live Photo with the device camera (phones only) and files it
+  /// in My Photos so the project can open it with its motion frames.
+  Future<void> _pickLive() async {
+    if (_capturingLive || _picking || !liveCaptureSupported) return;
+    setState(() {
+      _capturingLive = true;
+      _warn = null;
+    });
+    try {
+      final p = await captureLivePhoto();
+      if (!mounted) return;
+      if (p == null || !p.isLive) {
+        setState(() => _warn = pcT('Live Photo capture is not available right now'));
+        return;
+      }
+      try {
+        await PhotoLibrary.instance.addPhoto(p, kind: 'live');
+      } catch (_) {}
+      if (!mounted) return;
+      setState(() {
+        _photos.add(p);
+        _livePhoto = true;
+        _warn = null;
+      });
+    } finally {
+      if (mounted) setState(() => _capturingLive = false);
+    }
+  }
+
+  /// Picks a photo already stored in My Photos (including Live Photos captured
+  /// earlier, with their motion frames intact).
+  Future<void> _pickFromLibrary() async {
+    if (_picking || _capturingLive) return;
+    final items = PhotoLibrary.instance.items;
+    if (items.isEmpty) {
+      setState(() => _warn = pcT('No photos in My Photos yet. Import or capture one first.'));
+      return;
+    }
+    final picked = await showDialog<PhotoData>(
+      context: context,
+      barrierColor: Colors.black.withValues(alpha: 0.6),
+      builder: (_) => _PcLibraryPickDialog(items: items),
+    );
+    if (!mounted || picked == null) return;
+    setState(() {
+      final dup = _photos.any((e) =>
+          e.name == picked.name &&
+          e.bytes.length == picked.bytes.length &&
+          e.motion.length == picked.motion.length);
+      if (!dup) _photos.add(picked);
+      _warn = null;
+    });
+  }
+
   void _create() {
     if (_photos.isEmpty) return;
     final name = _name.text.trim().isEmpty ? pcT('Untitled Project') : _name.text.trim();
@@ -1498,6 +1562,7 @@ class _PcNewProjectDialogState extends State<PcNewProjectDialog> {
       photos: List<PhotoData>.unmodifiable(_photos),
       showSamples: _showSamples,
       showBuiltInPresets: _showBuiltInPresets,
+      livePhoto: _livePhoto,
     ));
   }
 
@@ -1655,6 +1720,26 @@ class _PcNewProjectDialogState extends State<PcNewProjectDialog> {
                                         style: const TextStyle(fontSize: 11.2, color: PcColors.textDim),
                                       ),
                                     ),
+                                    if (p.isLive)
+                                      Container(
+                                        margin: const EdgeInsets.only(left: 6),
+                                        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1.5),
+                                        decoration: BoxDecoration(
+                                          color: PcColors.red.withValues(alpha: 0.16),
+                                          borderRadius: BorderRadius.circular(2),
+                                          border: Border.all(color: PcColors.red.withValues(alpha: 0.45), width: 0.7),
+                                        ),
+                                        child: const Text(
+                                          'LIVE',
+                                          style: TextStyle(
+                                            fontSize: 7.6,
+                                            fontWeight: FontWeight.w900,
+                                            letterSpacing: 0.6,
+                                            color: PcColors.red,
+                                            height: 1.1,
+                                          ),
+                                        ),
+                                      ),
                                     if (p.isRaw)
                                       Container(
                                         margin: const EdgeInsets.only(left: 6),
@@ -1687,6 +1772,25 @@ class _PcNewProjectDialogState extends State<PcNewProjectDialog> {
                             },
                           ),
                   ),
+                  if (liveCaptureSupported) ...[
+                    const SizedBox(height: 6),
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 6,
+                      children: [
+                        _DialogAction(
+                          label: pcT('My Photos'),
+                          icon: Icons.photo_library_outlined,
+                          onTap: _picking || _capturingLive ? null : () => unawaited(_pickFromLibrary()),
+                        ),
+                        _DialogAction(
+                          label: _capturingLive ? pcT('Recording Live Photo…') : pcT('Capture Live Photo'),
+                          icon: Icons.motion_photos_on_rounded,
+                          onTap: _picking || _capturingLive ? null : () => unawaited(_pickLive()),
+                        ),
+                      ],
+                    ),
+                  ],
                   if (_warn != null)
                     Padding(
                       padding: const EdgeInsets.only(top: 8),
@@ -1725,6 +1829,13 @@ class _PcNewProjectDialogState extends State<PcNewProjectDialog> {
                     subtitle: 'Ready-made looks appear together with My Presets.',
                     value: _showBuiltInPresets,
                     onChanged: _setShowBuiltInPresets,
+                  ),
+                  const SizedBox(height: 6),
+                  _PcProjectOption(
+                    title: 'Live Photo',
+                    subtitle: 'Show the motion timeline for live photos in the editor.',
+                    value: _livePhoto,
+                    onChanged: (v) => setState(() => _livePhoto = v),
                   ),
                   const SizedBox(height: 8),
                   Row(
@@ -1884,6 +1995,153 @@ class _DialogAction extends StatelessWidget {
               ],
             ),
           ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Picker over My Photos for the New Project dialog. Live Photos keep their
+/// motion frames so the project can edit their timeline.
+class _PcLibraryPickDialog extends StatelessWidget {
+  final List<LibraryPhoto> items;
+  const _PcLibraryPickDialog({required this.items});
+
+  @override
+  Widget build(BuildContext context) {
+    return Dialog(
+      backgroundColor: Colors.transparent,
+      insetPadding: const EdgeInsets.all(18),
+      child: Container(
+        width: 430,
+        constraints: const BoxConstraints(maxHeight: 480),
+        decoration: BoxDecoration(
+          color: PcColors.panel,
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(color: PcColors.border),
+          boxShadow: [
+            BoxShadow(color: Colors.black.withValues(alpha: 0.55), blurRadius: 34, offset: const Offset(0, 12)),
+          ],
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Container(
+              color: PcColors.bar,
+              padding: const EdgeInsets.fromLTRB(16, 12, 8, 12),
+              child: Row(
+                children: [
+                  const Icon(Icons.photo_library_outlined, size: 16, color: PcColors.accent),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      pcT('Choose from My Photos'),
+                      style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700),
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: pcT('Close'),
+                    visualDensity: VisualDensity.compact,
+                    icon: const Icon(Icons.close_rounded, size: 18, color: PcColors.muted),
+                    onPressed: () => Navigator.of(context).pop(),
+                  ),
+                ],
+              ),
+            ),
+            const Divider(height: 1, color: PcColors.border),
+            Flexible(
+              child: ListView.builder(
+                padding: const EdgeInsets.all(10),
+                itemCount: items.length,
+                itemBuilder: (context, i) {
+                  final it = items[i];
+                  return Padding(
+                    padding: const EdgeInsets.only(bottom: 6),
+                    child: PcHover(
+                      cursor: SystemMouseCursors.click,
+                      builder: (context, hover) => GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTap: () => Navigator.of(context).pop(PhotoData(
+                          bytes: it.bytes,
+                          name: it.name,
+                          motion: it.motion,
+                          raw: it.raw,
+                        )),
+                        child: Container(
+                          padding: const EdgeInsets.all(8),
+                          decoration: BoxDecoration(
+                            color: hover ? Colors.white.withValues(alpha: 0.05) : PcColors.inset,
+                            borderRadius: BorderRadius.circular(5),
+                            border: Border.all(color: PcColors.borderSoft),
+                          ),
+                          child: Row(
+                            children: [
+                              Container(
+                                width: 46,
+                                height: 34,
+                                decoration: BoxDecoration(
+                                  borderRadius: BorderRadius.circular(3),
+                                  border: Border.all(color: PcColors.border),
+                                  color: PcColors.panel,
+                                ),
+                                clipBehavior: Clip.antiAlias,
+                                child: Image.memory(it.bytes, fit: BoxFit.cover, cacheWidth: 120),
+                              ),
+                              const SizedBox(width: 9),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      it.name,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(fontSize: 11.6, color: PcColors.text),
+                                    ),
+                                    const SizedBox(height: 2),
+                                    Text(
+                                      it.isLive
+                                          ? 'Live Photo · ${it.motion.length} frames'
+                                          : (it.isRaw ? 'RAW' : pcT('Photo')),
+                                      style: TextStyle(
+                                        fontSize: 10,
+                                        color: it.isLive ? PcColors.red : PcColors.muted,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              if (it.isLive)
+                                Container(
+                                  margin: const EdgeInsets.only(left: 6),
+                                  padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
+                                  decoration: BoxDecoration(
+                                    color: PcColors.red.withValues(alpha: 0.16),
+                                    borderRadius: BorderRadius.circular(3),
+                                    border: Border.all(color: PcColors.red.withValues(alpha: 0.45), width: 0.7),
+                                  ),
+                                  child: const Text(
+                                    'LIVE',
+                                    style: TextStyle(
+                                      fontSize: 8,
+                                      fontWeight: FontWeight.w900,
+                                      letterSpacing: 0.6,
+                                      color: PcColors.red,
+                                    ),
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ),
+          ],
         ),
       ),
     );

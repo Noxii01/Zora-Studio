@@ -1,5 +1,6 @@
 import '../../core/editing/tone_adjustments.dart';
 import '../../core/storage/local_storage.dart';
+import 'pc_live_timeline.dart';
 import 'pc_models.dart';
 
 /// One photo inside a saved / auto-saved desktop project. [ref] is the stable
@@ -16,6 +17,10 @@ class PcProjectPhoto {
   final int rating;
   final String flag;
 
+  /// Edited Live Photo timeline (trim, order, frame timing, cover frame).
+  /// Null when the photo has no timeline or it is still at its defaults.
+  final PcLiveTimeline? timeline;
+
   const PcProjectPhoto({
     required this.ref,
     required this.name,
@@ -23,6 +28,7 @@ class PcProjectPhoto {
     this.preset,
     this.rating = 0,
     this.flag = '',
+    this.timeline,
   });
 
   Map<String, dynamic> toJson() => {
@@ -31,6 +37,7 @@ class PcProjectPhoto {
         'adj': adj.toJson(),
         if (rating > 0) 'rating': rating,
         if (flag.isNotEmpty) 'flag': flag,
+        if (timeline != null && !timeline!.isDefault) 'timeline': timeline!.toJson(),
         if (preset != null)
           'preset': {
             'name': preset!.name,
@@ -67,6 +74,12 @@ class PcProjectPhoto {
         }
       }
       final flagRaw = m['flag']?.toString() ?? '';
+      PcLiveTimeline? timeline;
+      final tlRaw = m['timeline'];
+      if (tlRaw is Map) {
+        final tl = PcLiveTimeline.fromJson(Map<String, dynamic>.from(tlRaw));
+        if (tl.frames.isNotEmpty) timeline = tl;
+      }
       return PcProjectPhoto(
         ref: ref,
         name: m['name']?.toString() ?? 'Photo',
@@ -74,6 +87,7 @@ class PcProjectPhoto {
         preset: preset,
         rating: ((m['rating'] as num?)?.toInt() ?? 0).clamp(0, 5),
         flag: flagRaw == 'pick' || flagRaw == 'reject' ? flagRaw : '',
+        timeline: timeline,
       );
     } catch (_) {
       return null;
@@ -105,6 +119,10 @@ class PcProjectDraft {
   /// (built-in + My Presets) is available regardless of the project toggles.
   final bool sampleOnly;
 
+  /// The "Live Photo" switch from the New Project dialog (checked by default).
+  /// When false, the motion timeline is hidden even for a captured live photo.
+  final bool livePhoto;
+
   const PcProjectDraft({
     required this.id,
     required this.name,
@@ -115,6 +133,7 @@ class PcProjectDraft {
     this.showSamples = true,
     this.showBuiltInPresets = true,
     this.sampleOnly = false,
+    this.livePhoto = true,
   });
 
   int get editedCount => photos.length;
@@ -128,6 +147,7 @@ class PcProjectDraft {
         'showSamples': showSamples,
         'showBuiltInPresets': showBuiltInPresets,
         if (sampleOnly) 'sampleOnly': true,
+        'livePhoto': livePhoto,
         'photos': [for (final p in photos) p.toJson()],
       };
 
@@ -155,6 +175,7 @@ class PcProjectDraft {
       showSamples: m['showSamples'] is bool ? m['showSamples'] as bool : true,
       showBuiltInPresets: m['showBuiltInPresets'] is bool ? m['showBuiltInPresets'] as bool : true,
       sampleOnly: m['sampleOnly'] == true,
+      livePhoto: m['livePhoto'] is bool ? m['livePhoto'] as bool : true,
     );
   }
 }

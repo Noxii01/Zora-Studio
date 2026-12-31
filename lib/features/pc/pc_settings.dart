@@ -579,6 +579,37 @@ const Map<String, String> _sk = {
   'Darken': 'Stmaviť',
   'Click the grid to add a point and drag it to shape the curve. Double-click a point to reset it to the diagonal, right-click a point to remove it.':
       'Kliknutím do mriežky pridáte bod a potiahnutím ho upravíte krivku. Dvojklikom na bod ho vrátite na diagonálu, pravým kliknutím na bod ho odstránite.',
+  // Live Photo timeline & motion export
+  'Pause': 'Pauza',
+  'Play': 'Prehrať',
+  'Scrub': 'Posun časom',
+  'Frame': 'Snímka',
+  'Cover': 'Titulka',
+  'Trimmed': 'Vystrihnutá',
+  'Included': 'Zahrnutá',
+  'Set cover': 'Nastaviť titulku',
+  'Move left': 'Posunúť vľavo',
+  'Move right': 'Posunúť vpravo',
+  'Frame duration': 'Trvanie snímky',
+  'frames included': 'snímok zahrnutých',
+  'Trim, reorder and set how long each frame plays. Export → GIF saves the edited motion.':
+      'Orež, preusporiadaj a nastav, ako dlho sa každá snímka prehráva. Export → GIF uloží upravený pohyb.',
+  'Still image': 'Statická fotka',
+  'Live Photo timeline': 'Časová os Live Photo',
+  'This photo has no Live Photo motion timeline.':
+      'Táto fotka nemá časovú os pohybu Live Photo.',
+  'GIF · live motion': 'GIF · živý pohyb',
+  'Live': 'Live',
+  'Choose from My Photos': 'Vybrať z Moje fotky',
+  'Photo': 'Fotka',
+  'Capture Live Photo': 'Nasnímať Live Photo',
+  'Recording Live Photo…': 'Nahrávam Live Photo…',
+  'Live Photo capture is not available right now':
+      'Nahrávanie Live Photo teraz nie je dostupné',
+  'No photos in My Photos yet. Import or capture one first.':
+      'V Moje fotky ešte nie sú žiadne fotky. Najprv jednu naimportuj alebo nafoť.',
+  'Show the motion timeline for live photos in the editor.':
+      'Zobraziť časovú os pohybu pre live fotky v editore.',
 };
 
 const Map<String, String> _cs = {
@@ -1032,4 +1063,35 @@ const Map<String, String> _cs = {
   'Darken': 'Ztmavit',
   'Click the grid to add a point and drag it to shape the curve. Double-click a point to reset it to the diagonal, right-click a point to remove it.':
       'Kliknutím do mřížky přidáte bod a tažením jej upravíte křivku. Dvojklikem na bod jej vrátíte na diagonálu, pravým kliknutím na bod jej odstraníte.',
+  // Live Photo timeline & motion export
+  'Pause': 'Pauza',
+  'Play': 'Přehrát',
+  'Scrub': 'Posun časem',
+  'Frame': 'Snímek',
+  'Cover': 'Titulka',
+  'Trimmed': 'Vystřižená',
+  'Included': 'Zahrnutá',
+  'Set cover': 'Nastavit titulku',
+  'Move left': 'Posunout vlevo',
+  'Move right': 'Posunout vpravo',
+  'Frame duration': 'Trvání snímku',
+  'frames included': 'snímků zahrnutých',
+  'Trim, reorder and set how long each frame plays. Export → GIF saves the edited motion.':
+      'Ořež, přeskládej a nastav, jak dlouho se každá snímka přehrává. Export → GIF uloží upravený pohyb.',
+  'Still image': 'Statická fotka',
+  'Live Photo timeline': 'Časová osa Live Photo',
+  'This photo has no Live Photo motion timeline.':
+      'Tato fotka nemá časovou osu pohybu Live Photo.',
+  'GIF · live motion': 'GIF · živý pohyb',
+  'Live': 'Live',
+  'Choose from My Photos': 'Vybrat z Moje fotky',
+  'Photo': 'Fotka',
+  'Capture Live Photo': 'Nasnímat Live Photo',
+  'Recording Live Photo…': 'Nahrávám Live Photo…',
+  'Live Photo capture is not available right now':
+      'Nahrávání Live Photo teď není dostupné',
+  'No photos in My Photos yet. Import or capture one first.':
+      'V Moje fotky ještě nejsou žádné fotky. Nejprve jednu naimportuj nebo nafoť.',
+  'Show the motion timeline for live photos in the editor.':
+      'Zobrazit časovou osu pohybu pro live fotky v editoru.',
 };
